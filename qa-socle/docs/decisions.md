@@ -1347,9 +1347,11 @@ un jour alimenter le soft-assert, le collecteur serait à rouvrir ou à déplace
 **Solutions existantes examinées, aucune ne remplace l'implémentation** (déjà terminée, ~110 lignes,
 testée et validée au navigateur) :
 
-- **Serenity** `StepEventBus.enableSoftAsserts()` : vérifié au bytecode de la 4.2.22, l'indicateur ne sert
-  qu'à ne **pas suspendre les appels WebDriver** après l'échec d'une `@Step` (`webdriverCallsAreSuspended`).
-  Il n'accumule rien.
+- **Serenity** `StepEventBus.enableSoftAsserts()` : en 4.2.22, quand cet indicateur est actif,
+  `StepInterceptor` intercepte l'`AssertionError` levée dans une `@Step` et renvoie `null`. L'étape se
+  termine en succès et **l'échec est perdu**. L'indicateur lève aussi le saut des étapes suivantes et la
+  suspension des appels WebDriver après un échec. Il n'accumule rien et ne remplace donc pas le collecteur
+  du socle.
 - **AssertJ** (`SoftAssertions` + extension) : nécessite `@ExtendWith` et une instance injectée dans
   **chaque test** (contredit le « zéro ligne côté test »), n'offre pas de bascule hard/soft par
   configuration, et l'instance n'est pas accessible depuis un PageObject. N'est pas une dépendance du socle.
