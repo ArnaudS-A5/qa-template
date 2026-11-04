@@ -65,9 +65,11 @@ Trois services sont auto-découverts par la simple présence du jar `qa-socle` �
 
 1. `META-INF/services/org.junit.platform.launcher.TestExecutionListener` → `failure.TestFailureManager` (écrit les artefacts `KO__` à l'échec)
 2. `META-INF/services/net.thucydides.model.steps.StepListener` → `failure.RawDomCaptureListener` (capture `driver.getPageSource()` à chaque `stepFailed`, mémorisé en `ThreadLocal`)
-3. `META-INF/services/org.junit.jupiter.api.extension.Extension` → `sync.SoftAssertionExtension` (draine le collecteur soft-assert en fin de test et fait échouer si nécessaire — D22-bis). Nécessite `junit.jupiter.extensions.autodetection.enabled=true`, posé dans la config Surefire du Parent POM (hérité).
+3. `META-INF/services/org.junit.jupiter.api.extension.Extension` → `sync.SoftAssertionExtension` (draine le collecteur soft-assert en fin de test, marque le `TestOutcome` et fait échouer si nécessaire — D22-bis). Nécessite `junit.jupiter.extensions.autodetection.enabled=true`, posé dans la config Surefire du Parent POM (hérité).
 
 `TestFailureManager` consomme les DOM captés via `consumeCapturedDoms()` dans `executionFinished` (même thread → thread-safe, validé en parallèle), et masque la `value` des `<input type="password">` avant écriture de chaque `.html` (`maskPasswordInputs`).
+
+En mode soft, chaque échec d'un `should…` survenu pendant une `@Step` est rapporté à Serenity comme une **sous-étape rouge** titrée par le message (`SoftAssertions.check`), sans faire sauter les étapes suivantes (D22-bis).
 
 ### Contrat de sortie (artefacts d'échec)
 

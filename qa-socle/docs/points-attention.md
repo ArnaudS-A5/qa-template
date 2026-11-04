@@ -228,9 +228,22 @@ serenity-core 4.2.22, pas sur des garanties d'API :
 - les exceptions Serenity (`ElementShouldBePresent/Enabled…`) héritent de `TimeoutException`, ce qui les
   rendait invisibles à `classify`.
 
-Ces quatre points sont **exacts pour 4.2.22** et rien ne garantit leur stabilité. **Action attendue à
-chaque bump `serenity.version`** : rejouer la campagne `qa-test` (bornes L1–L6 + diagnostic T2/T7/T8/T9)
-**avant** publication — c'est le seul filet. Même exigence que PA-3 (bump JUnit) et C2/C11.
+Le signalement des échecs soft (2026-10-18, D22-bis) s'appuie en plus sur les sources de serenity-core et
+serenity-junit5 4.2.22 :
+
+- `StepEventBus.stepFailed` lève un drapeau qui fait **sauter** les étapes suivantes et **suspend** les
+  appels WebDriver ; `clearStepFailures` le rabat ;
+- `BaseStepListener.stepFailed` n'enregistre message et capture que pour le **premier** échec du test,
+  sauf si le mode soft du bus (`enableSoftAsserts`) est actif ;
+- `SerenityTestExecutionListener` impute l'échec du test à la **dernière étape** quand aucune étape n'est
+  rouge ; un `TestOutcome` déjà marqué (`testFailedWith`) l'en empêche ;
+- `TestOutcome.determineTestFailureCause` agrège les échecs des étapes et y ajoute la cause du test qu'il
+  ne reconnaît pas par identité (d'où l'entrée récapitulative en double) ;
+- `SerenityJUnit5Extension.afterEach` relance l'échec enregistré dans le `TestOutcome`.
+
+Ces points sont **exacts pour 4.2.22** et rien ne garantit leur stabilité. **Action attendue à
+chaque bump `serenity.version`** : rejouer la campagne `qa-test` (bornes L1–L6 + diagnostic T2/T7/T8/T9,
+soft-assert T82) **avant** publication — c'est le seul filet. Même exigence que PA-3 (bump JUnit) et C2/C11.
 
 ## PA-16 — Pas de dump `{step}.html` si l'échec survient hors `@Step` 🟡 (assumé)
 

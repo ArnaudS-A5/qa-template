@@ -1263,6 +1263,8 @@ coup), au lieu de tomber sur la première.
   le test **échoue** avec le **récapitulatif agrégé** de **toutes** les assertions KO (+ artefacts) —
   comportement **`assertAll`** (AssertJ/JUnit). **Pas** de mode « warning + vert » (on ne masque jamais une
   vérification cassée à la CI).
+- **Dans le rapport Serenity** (2026-10-18) : chaque échec soft survenu pendant une `@Step` y apparaît
+  comme une **sous-étape rouge**, sans interrompre les étapes suivantes (mécanisme en D22-bis).
 - **Infrastructure implémentée le 2026-07-12** (mécanisme tranché en D22-bis, extension
   `AfterTestExecutionCallback` auto-détectée) : classes `SoftAssertions` (collecteur + `check()`) et
   `SoftAssertionExtension` (rangées dans le package `sync` depuis le 2026-10-17, cf. D15), fichier
@@ -1356,3 +1358,40 @@ testée et validée au navigateur) :
   **chaque test** (contredit le « zéro ligne côté test »), n'offre pas de bascule hard/soft par
   configuration, et l'instance n'est pas accessible depuis un PageObject. N'est pas une dépendance du socle.
 - **JUnit** `assertAll(…)` : regroupement explicite dans le test lui-même, même objection.
+
+### Mise à jour (2026-10-18) — échecs soft visibles dans le rapport Serenity
+
+**Problème** : en mode soft, un `should…` en échec était seulement collecté. La `@Step` qui le contenait
+restait verte, et Serenity imputait l'agrégat de fin de test à la **dernière étape**, même réussie
+(`SerenityTestExecutionListener` marque la dernière feuille quand JUnit est en échec et qu'aucune étape
+n'est rouge). Le rapport ne montrait pas quelles vérifications avaient échoué.
+
+**Décisions** :
+
+- **Sous-étape de vérification** : pendant une `@Step`, chaque échec soft est rapporté comme une
+  sous-étape en échec, titrée par le message de l'assertion (procédé de `Serenity.reportThat`, sans
+  relancer), par appels directs au bus. L'étape du test devient rouge par sa sous-étape, avec message et
+  capture. Le temps du signalement, le mode soft du bus est activé (sinon seul le premier échec du test
+  reçoit message et capture) ; le drapeau « une étape a échoué » est ensuite rétabli à sa valeur
+  antérieure (levé, il ferait sauter les étapes suivantes et suspendrait WebDriver). Hors étape :
+  collecte seule.
+- **Échec rattaché au test** : avant de lever l'agrégat, `SoftAssertionExtension` marque le
+  `TestOutcome` en échec ; aucune étape n'est plus imputée à tort.
+- **Doublon accepté** : Serenity agrège les échecs des étapes et y ajoute l'agrégat du socle comme un
+  échec de plus (comparaison par identité). Le message Serenity liste donc les échecs puis une entrée
+  récapitulative ; le message JUnit (Surefire, CI) reste l'agrégat complet, l'extension passant avant
+  `SerenityJUnit5Extension`, dont la relance s'ajoute en `suppressed`. Raccourcir l'agrégat est écarté :
+  l'entrée en trop demeurerait et le message JUnit perdrait le détail.
+- **Un dump HTML par vérification en échec** (cf. D8).
+
+**Options écartées** :
+
+- **`stepFailed` sur l'étape en cours** : il clôt l'étape, puis la fin normale de la méthode en clôt une
+  seconde → arbre des étapes corrompu ; le second échec perd son message.
+- **Marquage direct de l'étape courante** (`TestOutcome.currentStep().failedWith(…)`) : échec imputé à la
+  mauvaise étape dès qu'il y a des sous-étapes ; aucun listener notifié, donc pas de capture du DOM.
+- **Mode soft natif de Serenity** : avale les échecs (ci-dessus).
+- **Étape de premier niveau pour un échec hors étape** : ajouterait au rapport des étapes que l'auteur du
+  test n'a pas écrites.
+
+Ces choix reposent sur des comportements internes de Serenity 4.2.22 (PA-15).
