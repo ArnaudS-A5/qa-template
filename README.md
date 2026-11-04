@@ -109,16 +109,17 @@ Le contenu réel (signatures puis implémentations) sera intégré selon la
 
 Dossier racine : `target/qa-results/` (réglable par `qa.failure.artefacts.outputDir` — le pointer **hors
 de `target/`** pour survivre à un `mvn clean`). Un dossier n'est créé **que pour un test KO** (aucun
-artefact si le test est OK) et contient **toujours ces trois fichiers** :
+artefact si le test est OK) et contient **toujours** `ERROR.log` et `FAIL.log`, plus **un dump HTML par step
+en erreur** :
 
 ```
 KO__{ENV}__{NomDuTest}__{yyyy-MM-dd_HH-mm-ss}/
     ERROR.log                       # erreur synthétique : uniquement la cause directe
     FAIL.log                        # trace complète : stacktrace + historique de toutes les steps
-    {nomDeLaStepEnErreur}.html      # dump du DOM au moment de l'échec
+    {nomDeLaStepEnErreur}.html      # dump du DOM au moment de l'échec, un par step en erreur (-2, -3 si même nom)
 ```
 
-- **Contrat de sortie versionné** : ce format (nom de dossier + 3 fichiers) est figé ; le modifier est un
+- **Contrat de sortie versionné** : ce format (nom de dossier + fichiers) est figé ; le modifier est un
   **breaking change** (SemVer), au même titre que l'API publique — `qa-maintenance` et la collecte CI en dépendent.
 - **Délimiteur `__`** (double) entre les champs du dossier : volontaire, car les champs peuvent contenir
   des `_` (noms de méthodes de test, timestamp `…_HH-mm-ss`) → un simple `_` rendrait le re-découpage ambigu.

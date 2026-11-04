@@ -64,10 +64,10 @@ Ajouter un type : `public` seulement si le consommateur en a besoin, sinon packa
 Trois services sont auto-découverts par la simple présence du jar `qa-socle` — aucune annotation côté consommateur :
 
 1. `META-INF/services/org.junit.platform.launcher.TestExecutionListener` → `failure.TestFailureManager` (écrit les artefacts `KO__` à l'échec)
-2. `META-INF/services/net.thucydides.model.steps.StepListener` → `failure.RawDomCaptureListener` (capture `driver.getPageSource()` au moment du `stepFailed`, mémorisé en `ThreadLocal`)
+2. `META-INF/services/net.thucydides.model.steps.StepListener` → `failure.RawDomCaptureListener` (capture `driver.getPageSource()` à chaque `stepFailed`, mémorisé en `ThreadLocal`)
 3. `META-INF/services/org.junit.jupiter.api.extension.Extension` → `sync.SoftAssertionExtension` (draine le collecteur soft-assert en fin de test et fait échouer si nécessaire — D22-bis). Nécessite `junit.jupiter.extensions.autodetection.enabled=true`, posé dans la config Surefire du Parent POM (hérité).
 
-`TestFailureManager` consomme le DOM capté via `consumeCapturedDom()` dans `executionFinished` (même thread → thread-safe, validé en parallèle), et masque la `value` des `<input type="password">` avant écriture du `.html` (`maskPasswordInputs`).
+`TestFailureManager` consomme les DOM captés via `consumeCapturedDoms()` dans `executionFinished` (même thread → thread-safe, validé en parallèle), et masque la `value` des `<input type="password">` avant écriture de chaque `.html` (`maskPasswordInputs`).
 
 ### Contrat de sortie (artefacts d'échec)
 
@@ -77,7 +77,7 @@ Format versionné au même titre que l'API publique — le modifier est un break
 target/qa-results/KO__{ENV}__{NomDuTest}__{yyyy-MM-dd_HH-mm-ss}/
     ERROR.log          # cause directe seulement
     FAIL.log           # stacktrace complète + historique des steps
-    {stepEnEchec}.html # DOM brut au moment de l'échec (accents translittérés dans le nom)
+    {stepEnEchec}.html # un par step en échec : DOM brut au moment de l'échec (accents translittérés, -2/-3 si même nom)
 ```
 
 Le délimiteur `__` (double) est volontaire : les champs contiennent des `_` simples. Configurable via `qa.failure.artefacts.*` dans `serenity.conf`.

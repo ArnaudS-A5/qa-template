@@ -240,7 +240,7 @@ qui appelle `WebSync` **directement depuis la méthode `@Test`** ne produit donc
 dossier `KO__` contient `ERROR.log` et `FAIL.log`, mais **pas** de `.html`. Le repli « option C » (source
 Serenity) ne s'applique pas davantage : le nom du fichier est celui de la **step fautive**, inexistante ici.
 
-**Conforme au contrat** (D8 : « dump HTML *de la step en erreur* ») et **sans impact consommateur** : les
+**Conforme au contrat** (D8 : « un dump HTML *par step en erreur* ») et **sans impact consommateur** : les
 17 projets écrivent des PageObjects avec `@Step`. Le cas ne concerne en pratique que les **tests de socle**
 (`qa-test` phase 1), qui exercent `WebSync` à nu. Élargir la capture (capter aussi dans
 `TestFailureManager`, nommer d'après le test) **modifierait le contrat de sortie versionné** — breaking

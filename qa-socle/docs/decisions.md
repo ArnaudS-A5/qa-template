@@ -297,14 +297,19 @@ Le socle et les conventions doivent rester **compatibles** avec leur configurati
 
 Voir [README](../../README.md#convention-de-nommage-des-résultats-de-tests).
 Rappel du contrat : dossier `KO__{ENV}__{NomDuTest}__{ts}/` créé **uniquement** pour un test KO,
-contenant **toujours** `ERROR.log` (synthétique) + `FAIL.log` (trace complète) + dump HTML
-de la step en erreur. Aucun artefact pour un test OK.
+contenant **toujours** `ERROR.log` (synthétique) + `FAIL.log` (trace complète), et **un dump HTML par
+step en erreur**. Aucun artefact pour un test OK.
 
-**Gravé comme contrat de sortie versionné (étape 6)** : modifier ce format (nom de dossier ou des 3
+**Gravé comme contrat de sortie versionné (étape 6)** : modifier ce format (nom de dossier ou des
 fichiers) est un **breaking change** SemVer, traité comme l'API publique vis-à-vis du garde-fou (D16,
 étape 10) — `qa-maintenance` (D9) et la collecte CI en dépendent. Précisions actées :
 - **Noms de fichiers simplifiés** : `ERROR.log` / `FAIL.log` (sans répéter `ENV`/timestamp, déjà portés
-  par le dossier) ; le HTML porte le nom de la step en erreur.
+  par le dossier) ; chaque HTML porte le nom de sa step en erreur. Deux steps de même nom donnent
+  `{step}.html`, `{step}-2.html`, `{step}-3.html`…
+- **Un dump par step en erreur** (2026-10-18, au lieu d'un seul) : en mode soft, chaque vérification en
+  échec est une step du rapport (D22-bis) et doit avoir son DOM. En mode dur, une seule step échoue : un
+  seul fichier, nommé comme avant. Avant la 1.0.0, sans coût SemVer ; `qa-maintenance` et la collecte CI
+  doivent attendre plusieurs fichiers HTML.
 - **Délimiteur `__`** (double) entre les champs du dossier : volontaire — les champs contiennent des `_`
   (noms de méthodes de test ; timestamp `yyyy-MM-dd_HH-mm-ss`), un simple `_` rendrait le parsing ambigu.
 - **Répertoire** réglable par `qa.failure.artefacts.outputDir` (cf. D16) ; défaut `target/qa-results`
@@ -730,7 +735,7 @@ Conséquence actée pour l'étape 10 :
 
 Comment `TestFailureManager` (package `failure`) est **déclenché**, **qui porte quelle
 part de la mécanique**, et **comment le consommateur le règle**. **Implémenté** (étape 8) : activation
-native + écriture des 3 fichiers depuis le `TestOutcome` Serenity + **capture du DOM brut** à l'échec
+native + écriture des artefacts depuis le `TestOutcome` Serenity + **capture du DOM brut** à l'échec
 (cf. sous-sections ci-dessous, mises à jour au fil de l'implémentation).
 
 ### Activation : native et invisible (option A, sans annotation)
@@ -774,16 +779,19 @@ native + écriture des 3 fichiers depuis le `TestOutcome` Serenity + **capture d
 - **Choix retenu — option A (DOM brut, recommandée)** : capter `driver.getPageSource()` **au moment précis
   de l'échec de la step** (`stepFailed`), tant que le **driver est encore vivant** — il l'est pendant
   l'exécution, plus forcément dans `executionFinished`. Porté par **`RawDomCaptureListener`** (un
-  `StepListener` Serenity, package `failure`), qui mémorise le DOM dans un `ThreadLocal<String>` (un par
-  thread de test → sûr en parallèle). `TestFailureManager`, dans `executionFinished` (même thread, D22-bis),
-  **consomme** cette valeur via `consumeCapturedDom()` (lecture + purge, pas de fuite inter-tests).
+  `StepListener` Serenity, package `failure`), qui mémorise **une capture par step en échec** (nom de la
+  step tel que l'affiche Serenity + DOM), dans l'ordre, dans un `ThreadLocal` (un par thread de test → sûr
+  en parallèle). `TestFailureManager`, dans `executionFinished` (même thread, D22-bis), **consomme** ces
+  captures via `consumeCapturedDoms()` (lecture + purge, pas de fuite inter-tests).
 - **Repli — option C** : si aucun DOM brut n'a été capté (driver absent/fermé, capture en échec), on
-  retombe sur la **source HTML stockée par Serenity** (vue Prism échappée). Robuste par construction : la
-  capture ne lève jamais, elle se contente de ne rien mémoriser.
+  retombe sur la **source HTML stockée par Serenity** pour la feuille KO (vue Prism échappée). Robuste par
+  construction : la capture ne lève jamais, elle se contente de ne rien mémoriser.
 - *(Option B — capter le DOM directement dans la couche d'extraction de `executionFinished` — écartée : le
   driver y est souvent déjà fermé ; A garantit un DOM rendable.)*
-- **Nommage du fichier** : la step en échec retenue est la **feuille KO** (`failingLeaf` : dernière feuille
-  en échec de l'ordre aplati), pas la step parente vers laquelle l'échec s'est propagé.
+- **Nommage des fichiers** : chaque capture porte le nom de **sa** step en échec, la feuille où l'échec
+  s'est produit (en mode soft, la sous-étape de vérification, D22-bis), pas la step parente vers laquelle
+  il s'est propagé. Le repli option C prend la **feuille KO** (`failingLeaf` : dernière feuille en échec de
+  l'ordre aplati).
 - **`sanitize`** : les accents sont **translittérés** (décomposition NFD + suppression des diacritiques :
   `é→e`, `à→a`…), apostrophes/guillemets supprimés, le résidu non sûr réduit à `_` — `Vérifier qu'on a
   réussi` → `Verifier_quon_a_reussi` (et non plus `V_rifier…`).
@@ -797,14 +805,14 @@ On s'appuie au maximum sur ce qui existe **nativement** dans la stack ; `TestFai
 |---|---|---|
 | Exécution, répertoire de travail, propriétés système, parallélisme | **Maven Surefire** | c'est lui qui lance les tests et fixe l'environnement |
 | Détection de l'échec + collecte des steps + nommage du dossier `KO__` + écriture | **`TestFailureManager`** (mince) | logique spécifique au socle, non couverte nativement |
-| Capture du **DOM brut** au moment de l'échec (driver vivant), mémorisé en `ThreadLocal` | **`RawDomCaptureListener`** (`StepListener` Serenity) | le DOM rendable n'est disponible qu'au `stepFailed`, avant fermeture du driver (option A) |
-| Écriture des 3 fichiers `ERROR.log` / `FAIL.log` / dump HTML, format et séparation des contenus | **`TestFailureManager` en Java** | contrat de sortie identique sur les 17 projets, indépendant d'un `logback.xml` local |
+| Capture du **DOM brut** au moment de chaque échec de step (driver vivant), mémorisé en `ThreadLocal` | **`RawDomCaptureListener`** (`StepListener` Serenity) | le DOM rendable n'est disponible qu'au `stepFailed`, avant fermeture du driver (option A) |
+| Écriture de `ERROR.log` / `FAIL.log` / dumps HTML, format et séparation des contenus | **`TestFailureManager` en Java** | contrat de sortie identique sur les 17 projets, indépendant d'un `logback.xml` local |
 | Historique des steps + erreur (source de `FAIL.log`/`ERROR.log`) | **Serenity** (`TestOutcome`/`TestStep`) | déjà fourni nativement — lu par `TestFailureManager`, pas de buffer maison (cf. D14 corrigé) |
 | Log live pendant le run | **Logback** | rôle natif du logging ; le default socle est porté par `LogbackConfigurator` / D16-bis |
 
 > Principe : tout ce qui est **déjà fourni nativement** (cycle de test Serenity, lancement Surefire,
 > log live Logback) est réutilisé. Le socle code uniquement le contrat spécifique : dossier `KO__`,
-> trois fichiers, format stable, masquage et dump HTML.
+> fichiers, format stable, masquage et dumps HTML.
 
 ### Paramétrage par le consommateur (clés + valeurs par défaut)
 
@@ -816,7 +824,7 @@ configure rien, ça marche. Noms **figés** (étape 6, cf. constantes `TestFailu
 |---|---|---|
 | `qa.failure.artefacts.enabled` | produire / non les artefacts d'échec (opt-out global) | `true` |
 | `qa.failure.artefacts.outputDir` | racine des dossiers de résultats | `target/qa-results` |
-| `qa.failure.artefacts.dumpHtml` | produire ou non le dump HTML de la step | `true` |
+| `qa.failure.artefacts.dumpHtml` | produire ou non les dumps HTML des steps en erreur | `true` |
 
 > **Noms figés** dans `TestFailureManager` (constantes `ENABLED_KEY`, `OUTPUT_DIR_KEY`, `DUMP_HTML_KEY`
 > + leurs `*_DEFAULT`), unifiés sous le préfixe **`qa.failure.artefacts.*`** (`failure` = contexte « sur
@@ -830,7 +838,7 @@ configure rien, ça marche. Noms **figés** (étape 6, cf. constantes `TestFailu
 
 ### Contrat de SORTIE = second contrat versionné (⚠️)
 
-L'emplacement, le **nommage** (`KO__{ENV}__{Test}__{ts}/`) et les **3 fichiers** (cf. D8) forment un
+L'emplacement, le **nommage** (`KO__{ENV}__{Test}__{ts}/`) et les **fichiers** (cf. D8) forment un
 **contrat à part entière**, car l'**agent `qa-maintenance`** et la **récupération d'artefacts CI** en
 dépendent. Donc :
 
@@ -958,7 +966,7 @@ vérifiée au build.
 |---|---|---|---|
 | Historique des steps + erreur (source FAIL_/ERROR_) | `QaLogger` (buffer ThreadLocal) | `QaLogger` | **Serenity** — `TestOutcome.getTestSteps()` + `TestStep.getException()`, lus par `TestFailureManager` (plus de buffer maison) |
 | Masquage secrets avant écriture | `QaLogger` (amont) | — | **Type `Secret`** (masquage implémenté, étape 7) **+ `TestFailureManager`** (masquage à la source, `toString()`) — plus de `QaLogger` |
-| Écriture des 3 fichiers (`ERROR_`, `FAIL_`, HTML) | Logback appenders | Logback appenders | **TestFailureManager en Java** (depuis le `TestOutcome` Serenity, avec masquage à la sérialisation) |
+| Écriture des fichiers (`ERROR_`, `FAIL_`, HTML) | Logback appenders | Logback appenders | **TestFailureManager en Java** (depuis le `TestOutcome` Serenity, avec masquage à la sérialisation) |
 | Format / séparation ERROR_/FAIL_ | Logback config | Logback config | **TestFailureManager** (codé en Java, identique partout) |
 | Log live (console/fichier pendant le run) | **Logback (config du consommateur)** | Logback | **Logback** — *default fourni par le socle* (`Configurator` ServiceLoader, cf. ci-dessous), **surchargeable** par un `logback.xml` local |
 | Exécution / répertoire / parallélisme | Surefire | Surefire | **Surefire** (inchangé) |
@@ -973,7 +981,7 @@ vérifiée au build.
   **appliquant le masquage à la sérialisation** des `TestStep` Serenity (jamais depuis la sortie SLF4J
   brute d'un appender Logback qui verrait la sortie non masquée).
 - **Contrat de sortie stable** (cf. D16 « contrat versionné ») : le format `KO__{ENV}__{Test}__{ts}/`
-  + les 3 fichiers ne peuvent changer que si le socle le décide (breaking change), jamais par une
+  + ses fichiers ne peuvent changer que si le socle le décide (breaking change), jamais par une
   divergence de config.
 
 ### Log live (console) : default imposé par le socle, surchargeable
@@ -1011,7 +1019,7 @@ concret ne le justifie ; réintroductible plus tard **sans rupture**.
 `logback.xml`/`logback-test.xml` masquant le Configurator. *Observation actuelle* : les bannières DEBUG
 de Serenity dans le build = défaut nu actif → aucun `logback.xml` concurrent présent.
 
-> Scope : ceci ne concerne **que le log live**. Les 3 fichiers `KO__` restent **écrits en Java**
+> Scope : ceci ne concerne **que le log live**. Les fichiers `KO__` restent **écrits en Java**
 > (ci-dessus), indépendants de toute config Logback.
 
 ---
@@ -1288,7 +1296,7 @@ Deux étages JUnit, deux rôles distincts, **aucune dépendance ajoutée** (`jun
 | `should…` (mode soft) | corps du test | **enregistre** l'échec au lieu de lever, puis continue | clé `qa.assertions.soft` |
 | Collecteur `ThreadLocal<List<AssertionError>>` (`SoftAssertions`, package-private, `sync`) | — | accumule les échecs soft du test courant | — |
 | **Extension** `AfterTestExecutionCallback` (`SoftAssertionExtension`, `public final`, `sync`) | **moteur Jupiter**, juste après le corps, **avant** le scellé du verdict | **draine** le collecteur ; si non vide, **lève** l'agrégat (test KO) ; **vide** le `ThreadLocal` | `META-INF/services/org.junit.jupiter.api.extension.Extension` + `junit.jupiter.extensions.autodetection.enabled=true` (Parent POM, hérité → zéro ligne côté test) |
-| `TestFailureManager` (`TestExecutionListener`) | **plateforme**, après le scellé | **observe** le test KO et **écrit** les 3 fichiers `KO__` | déjà en place (présence du jar) |
+| `TestFailureManager` (`TestExecutionListener`) | **plateforme**, après le scellé | **observe** le test KO et **écrit** les fichiers `KO__` | déjà en place (présence du jar) |
 
 - **Coopération** : l'extension **crée** le verdict (échec), le listener **écrit** les artefacts — chacun à
   son étage, sans recouvrement.
