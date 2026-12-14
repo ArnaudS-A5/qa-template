@@ -99,4 +99,44 @@
         </plugins>
     </build>
 
+    <!-- Avant la première release, la CI fournit le jar de référence explicitement. -->
+    <profiles>
+        <profile>
+            <id>compatibilite-api</id>
+            <activation>
+                <property><name>qa.baselineJar</name></property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <version>0.25.7</version>
+                        <executions>
+                            <execution>
+                                <id>verifier-api</id>
+                                <phase>verify</phase>
+                                <goals><goal>cmp</goal></goals>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <oldVersion>
+                                <file><path>${qa.baselineJar}</path></file>
+                            </oldVersion>
+                            <newVersion>
+                                <file><path>${project.build.directory}/${project.build.finalName}.jar</path></file>
+                            </newVersion>
+                            <parameter>
+                                <accessModifier>public</accessModifier>
+                                <!-- Ponts javac de WebSync et MobileSync (D15/C7). -->
+                                <includeSynthetic>true</includeSynthetic>
+                                <breakBuildOnBinaryIncompatibleModifications>true</breakBuildOnBinaryIncompatibleModifications>
+                                <breakBuildOnSourceIncompatibleModifications>true</breakBuildOnSourceIncompatibleModifications>
+                            </parameter>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
