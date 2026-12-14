@@ -9,20 +9,20 @@
 
 | # | Statut | Point |
 |---|---|---|
-| PA-1 | ⬜ Ouvert | Soft-assert : extension non détectée = échecs avalés |
+| PA-1 | ✅ Corrigé le 2026-12-14 | Sans extension sur le thread courant, l’échec est immédiat. SoftAssertionsTest et T17. |
 | PA-2 | ⬜ Ouvert (assumé) | Masquage DOM : périmètre résiduel du blanking password |
-| PA-3 | ⬜ Ouvert | Preuve d'activation soft-assert à rejouer à chaque bump JUnit |
+| PA-3 | 🔄 T17 rejoué sur Chromium le 2026-12-14, agrégat de deux échecs confirmé | Preuve d'activation soft-assert à rejouer à chaque bump JUnit |
 | PA-4 | ⬜ Ouvert (mineur) | Lecture de la config Serenity à chaque appel |
-| PA-5 | ⬜ Ouvert (mineur) | Table CLAUDE.md/README : activation `log` documentée avant l'implémentation |
+| PA-5 | ✅ Corrigé le 2026-12-14 | LogbackConfiguratorTest vérifie le service et la priorité des fichiers locaux. |
 | PA-6 | ⬜ Ouvert (assumé) | Sondes JS (interception, bounds) : best-effort, iframe/shadow DOM non garantis |
 | PA-7 | ⬜ Ouvert (confirmé) | Surface SYNC non testable unitairement → validation `qa-test` **— démontré au sens fort (PA-15)** |
 | PA-8 | ⬜ Ouvert (assumé) | `pageLoadTimeout` : 1ʳᵉ navigation non couverte — contrat **(a)** acté, enjeu chiffré 300 s vs 120 s |
 | PA-9 | ⬜ Ouvert | Diagnostic `within` : distinction container/child portée par la `cause` (message actif = `ABSENT` global) |
 | PA-10 | ✅ Clos (2026-08-02) | `pageLoadTimeout` : marqueur désormais lié à **l'identité du driver** — (revue ChatGPT) |
 | PA-11 | ✅ Clos (2026-08-02) | Capture DOM : `ThreadLocal` purgé à l'**ouverture** de chaque test — (revue ChatGPT) |
-| PA-12 | 🔄 Partiel | Actions mutantes : les 8 passent par le point unique `actRaw` ; `submit` reste sur la facade — (revue ChatGPT) |
-| PA-13 | ⬜ Ouvert (mineur) | Validation d'entrées absente (`parseDuration` brut, `null`, durées ≤ 0) — (revue ChatGPT) |
-| PA-14 | ⬜ Ouvert (durcissement) | Horloge/sleeper non injectés (testabilité moteur) — reporté après la campagne — (revue ChatGPT) |
+| PA-12 | ✅ Corrigé le 2026-12-14 | act et actRaw passent par mutate. withNetworkWait() est facultatif. NetworkRenderTest passe sur Chromium. Les requêtes permanentes et le rendu après résolution nécessitent une attente ciblée. |
+| PA-13 | ✅ Corrigé le 2026-12-14 | FluentWaitPollingTest couvre formats invalides, dépassement, durée non positive, profil et sélecteur nuls. |
+| PA-14 | ✅ Corrigé le 2026-12-14 | Horloge monotone et sommeil injectables dans poll. FluentWaitPollingTest vérifie le dernier intervalle tronqué. |
 | PA-15 | ⬜ Ouvert (assumé) | Le socle dépend de **comportements internes Serenity** non contractuels → à rejouer à chaque bump |
 | PA-16 | ⬜ Ouvert (assumé) | Pas de dump `{step}.html` quand l'échec survient **hors `@Step`** |
 | PA-17 | ⬜ Ouvert | `QaPageObject` n'**empêche** pas l'usage de l'API Serenity native, qui court-circuite la synchro |
@@ -30,7 +30,11 @@
 
 ---
 
-## PA-1 — Soft-assert : si l'extension n'est pas détectée, les échecs soft sont avalés 🔴
+## PA-1 — Soft-assert : si l'extension n'est pas détectée, les échecs soft sont avalés
+
+**Résolution du 2026-12-14.** Sans extension sur le thread courant, l’échec est immédiat. SoftAssertionsTest et T17.
+
+Constat initial ci-dessous.
 
 Le mode soft repose sur **deux maillons** : la clé `qa.assertions.soft=true` (les `should…` collectent au
 lieu de lever) **et** l'extension `SoftAssertionExtension` (draine et fait échouer en fin de test). Si le
@@ -84,7 +88,11 @@ test automatisé via `EngineTestKit` (JUnit Platform Test Kit) plutôt qu'en tes
 en fonctionnement nominal. Optimisation interne libre (types package-private) : à mesurer au pilote avant
 d'optimiser (pas de cache prématuré — la clé doit rester surchargeable par `-D` au run).
 
-## PA-5 — Activation `log` documentée avant l'implémentation 🟡 (mineur)
+## PA-5 — Activation `log` documentée avant l'implémentation
+
+**Résolution du 2026-12-14.** LogbackConfiguratorTest vérifie le service et la priorité des fichiers locaux.
+
+Constat initial ci-dessous.
 
 La table des domaines (CLAUDE.md, README) affiche `log` : « Auto — ServiceLoader Logback » alors que ni
 le fichier `META-INF/services/ch.qos.logback.classic.spi.Configurator`, ni `logback-socle.xml`, ni
@@ -186,7 +194,11 @@ bus **Serenity** — l'ordre entre les deux n'étant pas contractuel, purger là
 **avant** son écriture. Couvert par `RawDomCaptureLifecycleTest` (5 cas), via un point d'entrée
 package-private `rememberForTests` (le chemin réel exige un driver vivant).
 
-## PA-12 — Actions mutantes : toutes ne passent pas par `act()` 🔄 (partiellement traité)
+## PA-12 — Actions mutantes : toutes ne passent pas par `act()`
+
+**Résolution du 2026-12-14.** act et actRaw passent par mutate. withNetworkWait() est facultatif. NetworkRenderTest passe sur Chromium. Les requêtes permanentes et le rendu après résolution nécessitent une attente ciblée.
+
+Constat initial ci-dessous.
 
 Relevé par la **revue externe ChatGPT**. `act()` **réserve** le point d'injection de la future sentinelle
 JS de re-render (lot 2c). Aujourd'hui, **`click`** et **`typeAndEnter`** y passent, mais **`type`**,
@@ -204,7 +216,11 @@ aussi (10 actions). La sentinelle s'y branchera donc **une seule fois** et couvr
 mécanisme parasite à contourner — à basculer si l'on veut que la règle « aucune mutation hors `actRaw` »
 soit absolue. Le mécanisme de sentinelle lui-même est décrit en **C.7** du plan de remédiation.
 
-## PA-13 — Validation d'entrées absente 🟡 (mineur)
+## PA-13 — Validation d'entrées absente
+
+**Résolution du 2026-12-14.** FluentWaitPollingTest couvre formats invalides, dépassement, durée non positive, profil et sélecteur nuls.
+
+Constat initial ci-dessous.
 
 Relevé par la **revue externe ChatGPT**. Aucune garde explicite sur les invariants : `SyncTimeout`,
 `locator`, action, prédicat, `parent`/`container` non `null` ; durées strictement positives ; pas de
@@ -294,7 +310,11 @@ un autre emplacement) — à tester contre l'exécution des tests du socle et le
 ArchUnit livrée aux consommateurs : « aucune classe du projet ne se trouve dans un package `com.example.qa.*` »,
 qui rend le contournement **visible**. À réévaluer si un projet est observé en train de contourner.
 
-## PA-14 — Horloge / sleeper non injectés (testabilité moteur) 🟡 (durcissement)
+## PA-14 — Horloge / sleeper non injectés (testabilité moteur)
+
+**Résolution du 2026-12-14.** Horloge monotone et sommeil injectables dans poll. FluentWaitPollingTest vérifie le dernier intervalle tronqué.
+
+Constat initial ci-dessous.
 
 Relevé par la **revue externe ChatGPT**. `poll` et `tryAssert` utilisent directement `System.nanoTime()`
 et `Thread.sleep()` → les **tests unitaires du socle dorment réellement** et ne peuvent affirmer ni le

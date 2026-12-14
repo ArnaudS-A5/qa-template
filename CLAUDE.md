@@ -110,8 +110,8 @@ Convention de commit : `<type>(<zone>): <résumé impératif court>` avec types 
   - **SYNC web** — **fait et validé au navigateur** (campagne `qa-test` du 2026-08-02) : moteur `poll`, profils `SyncTimeout` **effectivement appliqués**, diagnostic actif `SyncCondition`, 80 méthodes (dont `clickViaJS` / `typeViaJS`, 2026-10-17), `within`, `type(By,Secret)`, `should…` via `tryAssert`. **C8 (« une seule horloge ») réellement atteint** : `NO_FACADE_CLOCK = 1L`, les 8 actions mutantes sur `WebElement` brut via `actRaw`, implicit wait neutralisé via `ConfigurableTimeouts`, garde `requireEnabled`, `classify` élargi aux exceptions Serenity. `pageLoadTimeout` appliqué (marqueur lié au driver).
   - **Écarts T43 / T76** (2026-10-18) : `count` / `getTexts` / `within` sans implicit wait ; `setWindowFocus(By)` attend son élément (`[ABSENT]` au timeout). Couverts par tests unitaires (faux driver `RecordingDriver`), **à revalider dans `qa-test`** (Chrome + Firefox). Build vert, 75 tests.
   - **`QaPageObject`** (package `page`) : classe de base des PageObjects consommateurs.
-  - **Restent** : sentinelle **flag JS**, `DataFileManager`, `LogbackConfigurator`, ArchUnit, `CyberArkApiClient`, reporting AUTO, gestes `MobileSync`.
-- **Étapes 9–10** : à faire (pilote, japicmp, release 1.0.0).
+  - Étape 8 actualisée le 2026-12-14. Voir qa-socle/docs/roadmap.md pour les tests locaux, les simulations et les qualifications externes.
+- **Étapes 9–10** : profil japicmp optionnel testé, pilote et release 1.0.0 à faire.
 - **Suivi des correctifs** : `qa-socle/docs/plan-remediation.md` (plan micro, statuts à jour).
 - **Points de vigilance non couverts par les décisions** : voir `qa-socle/docs/points-attention.md`.
 

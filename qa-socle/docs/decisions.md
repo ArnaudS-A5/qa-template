@@ -336,7 +336,7 @@ automatiquement (phase ultérieure).
 PPT et supports de formation livrés en **Markdown (Marp)**, convertibles en `.pptx`.
 Le Git flow est documenté en Markdown pour être consommable par l'agent.
 
-## D12 — Gestion des secrets : interface neutre + impl CyberArk (à venir)
+## D12 — Gestion des secrets : interface neutre + impl CyberArk
 
 - **Encapsulation par interface neutre** (règle D5) pour anticiper un changement d'outil de gestion
   des secrets sans impacter les projets appelants :
@@ -396,6 +396,8 @@ Le Git flow est documenté en Markdown pour être consommable par l'agent.
 
 Le rendu masqué est **figé** ; toute modification ultérieure est un **breaking change** (même statut
 que le contrat de sortie `KO__`, cf. D16) :
+
+**Amendement pré-1.0 du 2026-12-14.** Pour un secret de deux points de code Unicode ou moins, le préfixe visible est supprimé. La longueur et le condensat tronqué restent visibles. Éviter les secrets courts, faciles à deviner.
 
 - `masked()` / `toString()` → **2 premiers caractères en clair** + **une étoile par caractère masqué**
   (`longueur − 2` étoiles → la **longueur du secret est volontairement révélée**) + **16 hexa (8 octets

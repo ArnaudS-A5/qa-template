@@ -3,11 +3,7 @@
 Suivi de la séquence de construction du squelette du socle (dépendance Maven consommée par ~17 projets).
 
 **Fil conducteur** : figer les règles du contrat (1→5) → écrire le contrat (6→7) → le remplir et le
-tester (8) → le valider sur un pilote (9) → le protéger et le livrer (10). L'implémentation a **démarré** :
-le **masquage du type `Secret`** et le **masquage du DOM brut** (étape 7), la **capture d'échec**
-(`TestFailureManager` + capture du DOM brut) et l'**infrastructure soft-assert** (D22-bis, composants
-FAILURE de l'étape 8) sont **implémentés et testés** ; les autres composants restent des
-**coquilles typées**.
+tester (8) → le valider sur un pilote (9) → le protéger et le livrer (10). Le [plan de remédiation](plan-remediation.md) distingue les contrôles locaux des validations sur infrastructure.
 
 ## Légende des statuts
 
@@ -28,10 +24,10 @@ FAILURE de l'étape 8) sont **implémentés et testés** ; les autres composants
 | 4 | Configuration & portée/thread-safety des composants | — (avant 6) | ✅ Fait (D19) |
 | 5 | Stratégie de test du socle | — (avant 8) | ✅ Fait (D20) |
 | 6 | Signatures d'API par composant (coquilles typées) + gel de l'API | 1→5 | ✅ Fait (toutes coquilles signées ; D22 assertions ; **gel API 2026-06-24**) |
-| 7 | Cas sécurité : masquage des secrets | 6 | 🟡 En cours (masquage `Secret` + masquage DOM (`type=password`) **implémentés + testés unitairement** ; reste la validation « zéro clair » bout-en-bout au pilote) |
-| 8 | Implémentation, composant par composant (+ tests) | 5→7 | 🟡 En cours (FAILURE **fait + testé** : artefacts `KO__` + capture DOM brut + **infra soft-assert** ; reste sync/data/reporting/secret/log/ArchUnit) |
+| 7 | Masquage | 6 | ✅ T18 sur formulaire local, limites PA-2 |
+| 8 | Implémentation et tests | 5→7 | 🟡 Validation locale, intégrations réelles à qualifier |
 | 9 | Validation pilote sur SNAPSHOT/RC + ajustements | 8 | ⬜ À faire |
-| 10 | Garde-fou compat (japicmp/revapi) + version 1.0.0 + doc + généralisation | 9 | ⬜ À faire |
+| 10 | Garde-fou compat (japicmp/revapi) + version 1.0.0 + doc + généralisation | 9 | 🟡 japicmp et guide disponibles |
 
 > **Pourquoi cette séquence** (points d'ordonnancement non triviaux) :
 > - le **garde-fou de compatibilité** (japicmp/revapi, étape 10) est **après la 1ʳᵉ release** : il
@@ -223,12 +219,9 @@ son **intégration interne** et ses **tests**. Isolé car risque OWASP. ⚠️ *
 publique ici** : la seule signature concernée (contrat « valeur sensible » du type `Secret`) est
 figée en **étape 6, avant le gel**.
 
-**Statut : 🟡 En cours** — la politique et les signatures sont cadrées ; le **masquage du type `Secret`**
-et le **masquage du DOM brut** sont **implémentés et testés unitairement**. `TestFailureManager` s'appuie
-sur le masquage **à la source** (`Secret#toString()` : les descriptions de steps remontées par Serenity
-sont déjà masquées) et masque les champs password du DOM capté avant écriture. Reste la **validation
-« zéro clair » bout-en-bout** (3 artefacts + log live, vrai navigateur) — projet consommateur dédié
-(D20), au pilote.
+**Statut du 2026-12-14.** ✅ T18 vérifié au navigateur. Les deux premiers caractères
+ne sont visibles que pour les secrets de plus de deux caractères (amendement D12).
+Cette preuve porte sur le formulaire de test et les sorties textuelles décrites ci-dessous.
 
 - [x] Définir la **règle de masquage** : quoi masquer, comment (**format acté D12** : 2 premiers
       caractères + masque + 16 hexa SHA-256), à quel moment (en amont de toute écriture) — `Secret` / D12 / D16-bis.
@@ -241,8 +234,9 @@ sont déjà masquées) et masque les champs password du DOM capté avant écritu
       écriture du `.html` (étoiles, best-effort). Le registre `ThreadLocal` envisagé par la revue externe
       a été **écarté** (sur-ingénierie ; cf. D16). Couvert par `PasswordMaskingTest` (8 cas).
       Risque résiduel (secret reflété hors champ password) tracé dans `points-attention.md`.
-- [ ] **Validation bout-en-bout** : aucun secret en clair dans les 3 artefacts `KO__` (**dump HTML
-      inclus**) ni dans le log live, sur vrai navigateur — projet consommateur dédié (D20), au pilote.
+- [x] T18 sur Chromium, saisie d'un témoin puis échec dans une étape Serenity. Le vérificateur
+      relit le dump HTML et les deux logs KO. Le journal de la campagne a également été contrôlé.
+      Rejouer sur le pilote pour les applications qui reflètent des secrets hors champ password.
 
 ---
 
@@ -254,8 +248,7 @@ sont déjà masquées) et masque les champs password du DOM capté avant écritu
 **Statut : 🟡 En cours** — **FAILURE** (`TestFailureManager` + `RawDomCaptureListener`), l'**infrastructure
 soft-assert** (D22-bis) et le domaine **SYNC web** sont implémentés, testés **et validés au navigateur**
 (campagne `qa-test` du 2026-08-02 : les 6 défauts constatés sont corrigés, aucune régression). S'y ajoute
-`QaPageObject` (ergonomie consommateur). Restent `DataFileManager`, `LogbackConfigurator`, les garde-fous
-ArchUnit, `CyberArkApiClient`, le reporting AUTO, la sentinelle JS et les gestes `MobileSync`.
+`QaPageObject` (ergonomie consommateur). Voir les preuves et limites par domaine ci-dessous.
 
 - [x] **SYNC web** (2026-07-13, cf. D3 maj) : moteur `fluentWait(By, Function)` + `poll` pur (testé),
       profils `SyncTimeout` (`SHORT/MEDIUM/LONG/EXTRA_LONG`, clés `qa.sync.timeout.*`), **diagnostic actif**
@@ -274,9 +267,8 @@ ArchUnit, `CyberArkApiClient`, le reporting AUTO, la sentinelle JS et les gestes
         instantanés (12 124 ms → 25 ms), zéro régression.
   - [x] **`pageLoadTimeout`** appliqué (marqueur lié à **l'identité du driver**, PA-10) ; 1ʳᵉ navigation
         non couverte — limite **assumée et chiffrée** (300 s W3C vs 120 s), cf. PA-8.
-  - [ ] **Reste SYNC** : injection du **flag JS** de re-render (mécanisme de référence compris : drapeau
-        `window.__f` + hook réseau `__activeCalls` détectant l'async malgré `readyState=complete` ; non
-        systématique). *Gestes `MobileSync` : différés (mobile hors périmètre).*
+  - [x] Sentinelle facultative `withNetworkWait()` pour les actions via `mutate`. Le test
+        `NetworkRenderTest` vérifie deux clics sans répétition sur un fetch simulé.
 - [x] **`QaPageObject`** (2026-08-03, package `page`) : classe de base des Page Objects consommateurs
       exposant `web` + `web(SyncTimeout)` — supprime le *boilerplate* par page, oubli impossible en
       silence (erreur de compilation). Élargit l'API publique → périmètre japicmp (étape 10).
@@ -284,7 +276,7 @@ ArchUnit, `CyberArkApiClient`, le reporting AUTO, la sentinelle JS et les gestes
       sur `WebSync`, pour les composants dont l'action native est sans effet. Passent par `actRaw` (mêmes
       erreurs que les autres actions), fonctionnent dans `within`. Vérifiées sur une page jetable dans
       Chrome ; **à valider sur de vrais frameworks (React, Angular, Vue) dans `qa-test`**.
-- [ ] `DataFileManager` (Excel/CSV) + tests.
+- [x] `DataFileManager` (Excel/CSV) + tests.
 - [x] `TestFailureManager` (depuis le `TestOutcome` Serenity) + tests — **fait** : artefacts `KO__`
       (`ERROR.log`/`FAIL.log`/dump HTML), feuille KO, `sanitize` (accents translittérés), **capture du DOM
       brut à l'échec** via `RawDomCaptureListener` (option A, cf. D16) avec repli sur la source Serenity ;
@@ -296,22 +288,17 @@ ArchUnit, `CyberArkApiClient`, le reporting AUTO, la sentinelle JS et les gestes
       **Fait + testé (2026-07-12)**, activation prouvée empiriquement. Le listener `TestFailureManager`
       n'écrit que les artefacts (il ne fait pas échouer). *Le branchement des `should…` en mode soft est
       porté par l'item `WebSync` ci-dessus.*
-- [ ] `LogbackConfigurator` (package `log`) implémente `Configurator` + **passer `logback-classic` en
+- [x] `LogbackConfigurator` (package `log`) implémente `Configurator` + **passer `logback-classic` en
       scope `compile`** (cf. D16-bis) + resources `logback-socle.xml` /
       `META-INF/services/ch.qos.logback.classic.spi.Configurator` (default socle) + test :
       default appliqué sans `logback.xml` local, surcharge locale prioritaire.
-- [ ] **Garde-fous ArchUnit (D19/α)** dans `qa-socle` + config Surefire `dependenciesToScan` dans le
+- [x] **Garde-fous ArchUnit (D19/α)** dans `qa-socle` + config Surefire `dependenciesToScan` dans le
       Parent POM (héritée par les consommateurs) : (1) « pas de champ `static` non-`final` » ;
       (2) **interdiction de dépendre de `ch.qos.logback..` hors `com.example.qa.log`** (cf. D16-bis).
-- [ ] `CyberArkApiClient` + tests ; **factory `SecretManagers.get()`** branchée sur l'impl.
-- [ ] `AlmApiClient` + tests ; **listener reporting AUTO** (`TestExecutionListener` lisant `@WithTag`
-      → `publishStart`/`publishEnd`, 1er tag si plusieurs, non remonté si aucun).
-
-> **Mobile différé (hors périmètre étape 8)** — `MobileSync` n'est **pas** implémenté ici : on ne se
-> fait pas ralentir par un pilote mobile inexistant. Ses **signatures sont déjà gelées** (étape 6) et sa
-> surface publique s'appuie largement sur celle de `WebSync` (moteur commun `AbstractSyncManager`) ;
-> seule l'implémentation des **gestes spécifiques mobile** reste à faire, **reportée** au démarrage d'un
-> pilote mobile (étape ultérieure). `WebSync` ci-dessus = **web uniquement**.
+- [x] `CyberArkApiClient` + tests ; **factory `SecretManagers.get()`** branchée sur l'impl.
+- [x] [Publication automatique](reporting.md) par identifiant logique ou fichier CSV, fournisseur simulé.
+- [x] [MobileSync](mobile.md) avec pilote simulé.
+- [ ] Qualifier sur appareil, coffre et gestionnaire de tests réels. Le connecteur ALM reste optionnel.
 
 ---
 
@@ -340,16 +327,13 @@ brûler de numéro de version.
 les consommateurs, puis généraliser. Le garde-fou de compatibilité n'a de sens qu'**à partir** d'une
 baseline publiée — d'où sa place ici (et non avant la 1ʳᵉ release).
 
-**Statut : ⬜ À faire**
+**Statut du 2026-12-14.** 🟡 Préparation locale, référence publiée à fournir après le pilote.
 
-- [ ] Brancher **japicmp/revapi** (périmètre = types publics de l'étape 1) et faire **échouer le build**
-      sur breaking change non intentionnel ; baseline = la release publiée ci-dessous.
-      ⚠️ **Surface héritée** (revue externe 2026-07-07, cf. D15/C7) : `AbstractSyncManager` étant
-      package-private, javac recopie ses méthodes publiques dans `WebSync.class`/`MobileSync.class` sous
-      forme de méthodes de pont **synthétiques**, que japicmp ignore par défaut → activer
-      `includeSynthetic` et **valider sur un retrait volontaire** ; repli : inclure **explicitement**
-      `AbstractSyncManager` dans le périmètre, ou filtrer par **annotation** (`@PublicApi`).
+- [x] [Profil japicmp](architecture-tests.md) déclenché par `-Dqa.baselineJar=...`.
+      Le retrait expérimental de `getTagName(By)` est bien détecté sur les deux façades.
+- [ ] Rendre la comparaison systématique en CI dès que le jar de référence est publié.
 - [ ] Publier la **version 1.0.0** sur Artifactory.
-- [ ] Fournir la **doc consommateur** : guide de démarrage + Javadoc de l'API publique (au-delà de
-      `decisions.md`).
+- [x] [Guide consommateur](../../README.md) et génération de la Javadoc publique avec
+      `./mvnw -pl qa-socle org.apache.maven.plugins:maven-javadoc-plugin:3.11.2:javadoc -Dshow=public`.
+      Des balises de paramètres et de retour restent à compléter progressivement.
 - [ ] **Généraliser** aux autres consommateurs (encore en 1.x, retour terrain absorbé en mineur/patch).

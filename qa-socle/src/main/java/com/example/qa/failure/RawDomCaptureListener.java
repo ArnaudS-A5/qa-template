@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * tant que le WebDriver est <b>encore vivant</b> — par opposition à la source « rapport » de Serenity
  * (vue Prism échappée, non rendable telle quelle), lue trop tard dans {@code executionFinished}.
  *
- * <p><b>Pourquoi un {@link StepListener}</b> : {@code stepFailed} est notifié <i>pendant</i> l'exécution,
+ * <p><b>Pourquoi un {@link StepListenerAdapter}</b> : {@code stepFailed} est notifié <i>pendant</i> l'exécution,
  * avant la fermeture du driver par Serenity. On y appelle {@code driver.getPageSource()} (le DOM rendu,
  * qui s'affiche directement dans un navigateur) et on le mémorise dans un {@link ThreadLocal} — un par
  * thread de test, donc sûr en parallèle.

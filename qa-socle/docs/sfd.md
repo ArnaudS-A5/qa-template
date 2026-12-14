@@ -100,9 +100,8 @@ signatures inchangées, noms complets modifiés, toujours avant la 1.0.0. **Impl
 (domaine MASK — champs `type=password` masqués avant écriture du dump), la **capture d'échec** (domaine
 FAIL — `TestFailureManager` + capture du DOM brut `RawDomCaptureListener`) et l'**infrastructure
 soft-assert** (BF-SYNC-16 — `SoftAssertions`/`SoftAssertionExtension`, package `sync`, D22-bis), le domaine
-**SYNC web** (validé au navigateur le 2026-08-02) et `QaPageObject` sont **implémentés et testés** ; les
-autres composants (`data`, retrait de secret `CyberArkApiClient`, `reporting`, `log`, gestes `MobileSync`)
-restent des coquilles typées. Cette SFD est le contrat que l'étape 8 honore composant par composant.
+**SYNC web** (validé au navigateur le 2026-08-02) et `QaPageObject` sont **implémentés et testés** ; les autres domaines disposent de tests locaux. [Mobile](mobile.md) et [coffre](secrets.md)
+restent à qualifier en conditions réelles. Le [reporting](reporting.md) est indépendant du fournisseur.
 
 ---
 
@@ -144,8 +143,7 @@ réimplémenté par les sous-classes (D3 maj). À l'intérieur, l'action délèg
 locator après mutation DOM sans changement d'URL, (b) les deux messages différenciés, (c) l'absence de
 tout `WebElement` exposé dans l'API.
 
-**État (impl 2026-07-13)** : **domaine SYNC web implémenté** (78 méthodes ; gestes `MobileSync` différés,
-hors périmètre). Réalisé : moteur `fluentWait(By, Function)` + `poll` (testé), **profils `SyncTimeout`**
+**État (impl 2026-07-13)** : **domaine SYNC web implémenté** (gestes mobiles qualifiés sur pilote simulé). Réalisé : moteur `fluentWait(By, Function)` + `poll` (testé), **profils `SyncTimeout`**
 (`SHORT/MEDIUM/LONG/EXTRA_LONG`, clés `qa.sync.timeout.*`, cf. `serenity.conf.example`), **diagnostic
 actif** (`SyncCondition` : `ABSENT/STALE/HIDDEN/DISABLED/OUT_OF_BOUNDS/INTERCEPTED`, message multi-codes),
 toute la surface + `within` (deux-temps, no-leak), `type(By, Secret)`, les `should…` branchés sur le
@@ -153,7 +151,7 @@ soft-assert via `tryAssert` (testé). **Noms alignés strictement sur Serenity**
 **Lot 2c (2026-08-02, validé au navigateur par `qa-test`)** : « une seule horloge » (C8) réellement
 atteinte — les 8 actions mutantes agissent sur `WebElement` brut via `actRaw`, l'implicit wait est neutralisé
 via `ConfigurableTimeouts`, `pageLoadTimeout` est appliqué (détail : D3 et `plan-remediation.md`).
-**Reste** : injection du flag JS de re-render (BF-SYNC-03). BF-SYNC-15 (messages différenciés) : les libellés sont désormais portés
+BF-SYNC-03 est disponible via `withNetworkWait()`. BF-SYNC-15 (messages différenciés) : les libellés sont désormais portés
 par `SyncCondition` (message multi-codes), le principe « absent vs instable » reste.
 
 **Frontière API (tranchée, D15 — option A)** : `AbstractSyncManager` reste un moteur caché (package-private), mais ses méthodes
@@ -237,6 +235,8 @@ les dumps d'échec ou par concaténation accidentelle. **Risque OWASP** isolé (
 **Format de masquage (acté, D12 ; amendé 2026-06-25)** : « **2 premiers caractères en clair + une étoile
 par caractère masqué (longueur révélée) + 16 hexa de SHA-256** » (ex. secret de 8 car. :
 `Bo****** (sha256:0a1b2c3d4e5f6a7b)`). C'est un **contrat de sortie versionné** (D16).
+**Exception du 2026-12-14.** Pour un secret de deux points de code Unicode ou moins, le préfixe visible est supprimé. La longueur et le condensat tronqué restent visibles. Éviter les secrets courts, faciles à deviner.
+
 Révéler 2 caractères **et la longueur** est un **compromis assumé** (périmètre de test, secrets CyberArk
 en rotation → fuite de longueur sans impact ; la comparaison stricte passe par le préfixe SHA-256).
 
@@ -422,10 +422,10 @@ D21, D7, roadmap étapes 2 et 10.
 
 | Domaine | Besoins | Composants | Décisions | Étape roadmap | État signatures |
 |---|---|---|---|---|---|
-| SYNC | BF-SYNC-01…17 | `WebSync`, `MobileSync`, `AbstractSyncManager`, `SwipeDirection`, **`SyncTimeout`**, `SyncException` (publics) ; `SyncCondition`, `SoftAssertions` (package-private) ; `SoftAssertionExtension` (`public final`, ServiceLoader) | D3, D4, D22, D22-bis | 6 → 8 | ✅ **web implémenté** (2026-07-13 : moteur, surface, `within`, `should…`/soft-assert, profils, diagnostic) et **validé au navigateur** (2026-08-02 : C8, `pageLoadTimeout`) ; noms alignés Serenity ; reste flag JS + mobile différé |
+| SYNC | BF-SYNC-01…17 | `WebSync`, `MobileSync`, `AbstractSyncManager`, `SwipeDirection`, **`SyncTimeout`**, `SyncException` (publics) ; `SyncCondition`, `SoftAssertions` (package-private) ; `SoftAssertionExtension` (`public final`, ServiceLoader) | D3, D4, D22, D22-bis | 6 → 8 | ✅ **web implémenté** (2026-07-13 : moteur, surface, `within`, `should…`/soft-assert, profils, diagnostic) et **validé au navigateur** (2026-08-02 : C8, `pageLoadTimeout`) ; noms alignés Serenity ; sentinelle facultative, mobile simulé |
 | DATA | BF-DATA-01…09 | `DataFileManager`, `DataFiles`, `Abstract…`, `Excel`/`Csv…` | D5 | 6 → 8 | ✅ figées |
 | SECRET | BF-SEC-01…06 | `SecretManager`, **`SecretManagers`** (factory), `CyberArkApiClient` | D12 | 6 → 8 | ✅ figées + factory |
-| MASK | BF-MASK-01…06 | `Secret` (+ `TestFailureManager`) | D12, D14, D16, D16-bis | 6/7 → 8 | ✅ signatures + format D12 + **masquage `Secret` et DOM (password) implémentés & testés** ; « zéro clair » e2e au pilote |
+| MASK | BF-MASK-01…06 | `Secret` (+ `TestFailureManager`) | D12, D14, D16, D16-bis | 6/7 → 8 | ✅ signatures + format D12 + **masquage `Secret` et DOM (password) implémentés & testés** ; T18 sur Chromium, pilote à confirmer |
 | REPORTING | BF-REP-01…10 | `ReportingManager`, `TestExecutionReport`, `ExecutionStatus`, `AlmApiClient` (tous **package-private**) | D13 | 6 → 8 | ✅ figées + **AUTO** (types package-private, pas de factory) |
 | FAIL | BF-FAIL-01…08 | `TestFailureManager`, `RawDomCaptureListener` | D8, D16, D16-bis | 6 → 8 | ✅ hook + clés + contrat gravé ; **impl + tests faits** (DOM brut option A) |
 | LOG | BF-LOG-01…05 | `LogbackConfigurator` | D14, D16-bis, D17 | 6 → 8 | ✅ constantes + scope tranché (`compile` + ArchUnit) |

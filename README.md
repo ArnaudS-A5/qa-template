@@ -4,15 +4,29 @@ Socle d'outils QA custom pour la stack **Selenium Java / Serenity BDD / JUnit 5 
 consommé **comme dépendance Maven** par les ~17 projets de tests de l'équipe
 (Git/Bitbucket, Artifactory JFrog, CI Jenkins gérée par une autre équipe).
 
-> **Statut : API gelée (2026-06-24, packages réorganisés par fonctionnalité le 2026-10-17), implémentation en cours (étape 8).** Sont implémentés et testés : le
-> **masquage `Secret`** + DOM, la **capture d'échec** (`TestFailureManager` + DOM brut), l'**infra
-> soft-assert** (D22-bis) et tout le **domaine SYNC web** (moteur `fluentWait`, 80 méthodes, profils
-> `SyncTimeout`, diagnostic actif, `within`, `should…`/soft-assert — noms alignés sur Serenity), plus
-> **`QaPageObject`** (classe de base des Page Objects consommateurs). Le domaine SYNC est **validé au
-> navigateur** (campagne `qa-test` du 2026-08-02, Chrome) : profils effectivement appliqués, diagnostics
-> `[ABSENT]`/`[DISABLED]` produits, prédicats instantanés, `pageLoadTimeout` posé. Restent :
-> `DataFileManager`, `LogbackConfigurator`, `CyberArkApiClient`, reporting AUTO, la **sentinelle flag JS**
-> et les garde-fous ArchUnit. Gestes mobiles différés.
+## Développer un scénario
+
+Hériter de `QaPageObject` donne accès à `web`. Décrire les éléments par des `By` dans la page.
+Commencer par une action native. Pour une requête déclenchée par le clic, choisir la vue
+`withNetworkWait()` si la page ne maintient pas de requêtes permanentes. Attendre ensuite
+le résultat métier, car une réponse HTTP peut précéder le rendu.
+
+```java
+public final class CommandePage extends QaPageObject {
+    public void valider() {
+        web.withNetworkWait().click(By.id("valider"));
+        web.shouldBeVisible(By.id("confirmation"));
+    }
+}
+```
+
+Utiliser `clickViaJS` et `typeViaJS` uniquement si les interactions natives ne conviennent pas.
+Les journaux de mutation de `qa.sync` en DEBUG omettent les valeurs saisies.
+
+- [Jeux de données](qa-socle/docs/data.md) et [secrets](qa-socle/docs/secrets.md)
+- [Contrôles de la façade](qa-socle/docs/architecture-tests.md) et [mobile](qa-socle/docs/mobile.md)
+- [Reporting indépendant de l’outil](qa-socle/docs/reporting.md)
+- [Avancement et validations restantes](qa-socle/docs/roadmap.md)
 
 ## Sommaire
 
@@ -89,11 +103,11 @@ délégation à l'opération native Selenium/Serenity quand l'élément est rée
 | `sync` | `WebSync`, `MobileSync`, `SwipeDirection`, `SyncTimeout`, `SyncException` | `AbstractSyncManager`, `SyncCondition` | synchronisation robuste (`fluentWait`, profils de timeout, diagnostic actif) — **web implémenté et validé au navigateur** |
 | `page` | `QaPageObject` | *(aucun)* | classe de base des Page Objects consommateurs : expose `web` (profil `MEDIUM`) et `web(SyncTimeout)` — **héritage**, aucune déclaration à écrire |
 | `data` | `DataFileManager`, `DataFiles` (factory), `DataFileException` | `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` | données de test Excel/CSV (lecture + écriture) |
-| `log` | *(aucun type d'usage — log d'action via SLF4J natif)* | `LogbackConfigurator` *(`public final` car chargé par ServiceLoader ; coquille existante, resources à venir — D16-bis)* | default Logback (namespace `"qa"`, clé `qa.logger.level`) imposé par la présence du jar, surchargeable ; **pas de façade maison** |
+| `log` | *(aucun type d'usage — log d'action via SLF4J natif)* | `LogbackConfigurator` *(`public final` car chargé par ServiceLoader ; configuration par défaut — D16-bis)* | default Logback (namespace `"qa"`, clé `qa.logger.level`) imposé par la présence du jar, surchargeable ; **pas de façade maison** |
 | `failure` | *(aucun type d'usage — activation native par présence du jar)* | `TestFailureManager`, `RawDomCaptureListener` *(`public final`, ServiceLoader)* | artefacts d'échec (`ERROR.log`/`FAIL.log` + dump du **DOM brut**, champs password masqués) — **implémenté** |
 | soft-assert *(package `sync`)* | *(aucun type d'usage — extension Jupiter auto-détectée, D22-bis)* | `SoftAssertions` ; `SoftAssertionExtension` *(`public final`, ServiceLoader)* | soft-assert (clé `qa.assertions.soft`) : collecte les échecs en mode soft, échec agrégé en fin de test — **infrastructure implémentée** |
-| `secret` | `SecretManager`, `SecretManagers` (factory), `Secret`, `SecretException` | `CyberArkApiClient` | récupération de secrets au runtime (`CyberArkApiClient` — coquille) + valeur sensible `Secret` **au masquage implémenté** (D12) |
-| `reporting` | `ReportingException` *(aucun type d'usage — reporting AUTO, D13)* | `ReportingManager`, `AlmApiClient`, `TestExecutionReport`, `ExecutionStatus` | remontée des résultats vers ALM (D13) |
+| `secret` | `SecretManager`, `SecretManagers` (factory), `Secret`, `SecretException` | `CyberArkApiClient` | récupération de secrets au runtime (`CyberArkApiClient`) + valeur sensible `Secret` **au masquage implémenté** (D12) |
+| `reporting` | `ReportingException` *(aucun type d'usage — reporting AUTO, D13)* | `ReportingManager`, `AlmApiClient`, `TestExecutionReport`, `ExecutionStatus` | publication automatique via un adaptateur optionnel (D13) |
 | racine | `QaToolkitException` *(abstraite)* | — | hiérarchie d'erreurs **unchecked** (D18) : le consommateur **attrape** les exceptions du socle, seul le socle les lève ; traduit les exceptions tierces en conservant la `cause` |
 
 Les implémentations ne sont exposées que par des points d'entrée publics quand c'est nécessaire :
