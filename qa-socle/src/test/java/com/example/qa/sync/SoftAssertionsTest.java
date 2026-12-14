@@ -232,4 +232,14 @@ class SoftAssertionsTest {
 				.findFirst()
 				.orElseThrow(() -> new AssertionError("étape absente du rapport : " + description));
 	}
+
+	@Test
+	void sansExtensionUneAssertionNePeutPasEtrePerdue() {
+		System.setProperty(SoftAssertions.SOFT_KEY, "true");
+		SoftAssertions.endTest();
+		assertThrows(AssertionError.class, () -> SoftAssertions.check(() -> {
+			throw new AssertionError("hors cycle JUnit");
+		}));
+		assertDoesNotThrow(SoftAssertions::assertAllAndClear);
+	}
 }

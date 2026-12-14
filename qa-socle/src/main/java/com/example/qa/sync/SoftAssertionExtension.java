@@ -2,6 +2,7 @@ package com.example.qa.sync;
 
 import net.thucydides.core.steps.StepEventBus;
 import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
+import org.junit.jupiter.api.extension.BeforeTestExecutionCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
 /**
@@ -21,7 +22,12 @@ import org.junit.jupiter.api.extension.ExtensionContext;
  * {@code SerenityTestExecutionListener} impute l'échec du test à la <b>dernière étape</b>, qui a pu
  * réussir (comportement Serenity 4.2.22, PA-15). Best-effort : sans Serenity, l'agrégat est levé seul.
  */
-public final class SoftAssertionExtension implements AfterTestExecutionCallback {
+public final class SoftAssertionExtension implements BeforeTestExecutionCallback, AfterTestExecutionCallback {
+
+	@Override
+	public void beforeTestExecution(ExtensionContext context) {
+		SoftAssertions.beginTest();
+	}
 
 	@Override
 	public void afterTestExecution(ExtensionContext context) {
@@ -30,6 +36,8 @@ public final class SoftAssertionExtension implements AfterTestExecutionCallback 
 		} catch (AssertionError aggregate) {
 			markTestFailed(aggregate);
 			throw aggregate;
+		} finally {
+			SoftAssertions.endTest();
 		}
 	}
 

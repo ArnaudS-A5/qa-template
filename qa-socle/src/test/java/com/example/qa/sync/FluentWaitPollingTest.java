@@ -129,4 +129,26 @@ class FluentWaitPollingTest {
 		}
 		return null;
 	}
+
+	@Test
+	void borneLeDernierSommeilAuBudgetRestant() {
+		var clock = new java.util.concurrent.atomic.AtomicLong();
+		assertThrows(SyncException.class, () -> AbstractSyncManager.poll(LOCATOR,
+				Duration.ofMillis(25), POLLING, () -> { throw new NoSuchElementException("absent"); },
+				Set::of, clock::get, delay -> clock.addAndGet(delay.toNanos())));
+		assertEquals(Duration.ofMillis(25).toNanos(), clock.get());
+	}
+
+	@Test
+	void refuseLesEntreesInvalidesAvantLeNavigateur() {
+		for (String raw : new String[]{null, "", "0", "-1ms", "2h", "9223372036854775807s"}) {
+			assertThrows(SyncException.class, () -> AbstractSyncManager.parseDuration(raw));
+		}
+		assertThrows(SyncException.class, () -> new WebSync((SyncTimeout) null));
+		WebSync web = new WebSync();
+		assertThrows(SyncException.class, () -> web.within(null));
+		assertThrows(SyncException.class, () -> web.click(null));
+		assertThrows(SyncException.class, () -> web.waitForElement(LOCATOR, Duration.ZERO));
+		assertThrows(SyncException.class, () -> web.waitForElementToDisappear(LOCATOR, null));
+	}
 }

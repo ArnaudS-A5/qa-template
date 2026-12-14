@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -66,6 +67,7 @@ abstract class AbstractSyncManager {
 
 	/** Profil de timeout de cette instance (état propre ; le driver reste celui du thread). */
 	private final SyncTimeout timeout;
+	private final boolean networkWait;
 
 	/**
 	 * Contexte de recherche imbriquée ({@code within}) : {@code null} à la racine. Une vue résout ses
@@ -89,16 +91,18 @@ abstract class AbstractSyncManager {
 
 	/** Construit un moteur racine adossé au profil de timeout donné (jamais {@code null}). */
 	AbstractSyncManager(SyncTimeout timeout) {
-		this.timeout = timeout;
+		this.networkWait = false;
+		this.timeout = required(timeout, "profil de délai");
 		this.parent = null;
 		this.containerLocator = null;
 	}
 
 	/** Construit une <b>vue bornée</b> {@code within} : hérite le profil du parent, borne à {@code container}. */
 	AbstractSyncManager(AbstractSyncManager parent, By container) {
+		this.networkWait = parent.networkWait;
 		this.timeout = parent.timeout;
 		this.parent = parent;
-		this.containerLocator = container;
+		this.containerLocator = required(container, "conteneur");
 	}
 
 	// ============================================================================================
@@ -118,6 +122,8 @@ abstract class AbstractSyncManager {
 	 * @throws SyncException si l'action ne réussit pas avant le timeout du profil
 	 */
 	<T> T fluentWait(By locator, Function<WebElementFacade, T> action) {
+		required(locator, "locator");
+		required(action, "action");
 		return withoutImplicitWait(() -> poll(locator, resolveTimeout(), resolvePolling(),
 				() -> action.apply(resolve(locator)),
 				() -> diagnose(locator)));
@@ -144,7 +150,16 @@ abstract class AbstractSyncManager {
 	 */
 	static <T> T poll(By locator, Duration timeout, Duration pollingInterval,
 			Supplier<T> action, Supplier<Set<SyncCondition>> diagnosis) {
-		long deadlineNanos = System.nanoTime() + timeout.toNanos();
+		return poll(locator, timeout, pollingInterval, action, diagnosis,
+				System::nanoTime, AbstractSyncManager::sleepQuietly);
+	}
+
+	static <T> T poll(By locator, Duration timeout, Duration pollingInterval,
+			Supplier<T> action, Supplier<Set<SyncCondition>> diagnosis,
+			LongSupplier nanoTime, Consumer<Duration> sleep) {
+		long budget = positive(timeout).toNanos();
+		long interval = positive(pollingInterval).toNanos();
+		long start = nanoTime.getAsLong();
 		Throwable lastIgnored = null;
 		while (true) {
 			try {
@@ -155,10 +170,11 @@ abstract class AbstractSyncManager {
 				}
 				lastIgnored = failure; // on écrase à chaque tour → la DERNIÈRE ignorée survivra
 			}
-			if (System.nanoTime() >= deadlineNanos) {
+			long remaining = budget - (nanoTime.getAsLong() - start);
+			if (remaining <= 0) {
 				throw buildSyncException(locator, timeout, lastIgnored, diagnosis.get());
 			}
-			sleepQuietly(pollingInterval);
+			sleep.accept(Duration.ofNanos(Math.min(interval, remaining)));
 		}
 	}
 
@@ -193,7 +209,7 @@ abstract class AbstractSyncManager {
 
 	private static void sleepQuietly(Duration pollingInterval) {
 		try {
-			Thread.sleep(Math.max(0L, pollingInterval.toMillis()));
+			java.util.concurrent.TimeUnit.NANOSECONDS.sleep(pollingInterval.toNanos());
 		} catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
 			throw new SyncException("Attente de synchronisation interrompue", interrupted);
@@ -218,14 +234,34 @@ abstract class AbstractSyncManager {
 
 	/** Interprète une durée de config : {@code "15s"}, {@code "500ms"}, ou un nombre nu (secondes). */
 	static Duration parseDuration(String raw) {
-		String value = raw.trim();
-		if (value.endsWith("ms")) {
-			return Duration.ofMillis(Long.parseLong(value.substring(0, value.length() - 2).trim()));
+		String value = required(raw, "durée").trim();
+		boolean millis = value.endsWith("ms");
+		int suffix = millis ? 2 : value.endsWith("s") ? 1 : 0;
+		try {
+			long amount = Long.parseLong(value.substring(0, value.length() - suffix).trim());
+			return positive(millis ? Duration.ofMillis(amount) : Duration.ofSeconds(amount));
+		} catch (NumberFormatException invalid) {
+			throw new SyncException("Durée invalide, formats attendus : 15s, 500ms ou 10", invalid);
 		}
-		if (value.endsWith("s")) {
-			return Duration.ofSeconds(Long.parseLong(value.substring(0, value.length() - 1).trim()));
+	}
+
+	private static Duration positive(Duration duration) {
+		if (required(duration, "durée").isZero() || duration.isNegative()) {
+			throw new SyncException("La durée doit être strictement positive");
 		}
-		return Duration.ofSeconds(Long.parseLong(value));
+		try {
+			duration.toNanos();
+		} catch (ArithmeticException overflow) {
+			throw new SyncException("Durée trop grande pour le moteur de synchronisation", overflow);
+		}
+		return duration;
+	}
+
+	private static <T> T required(T value, String name) {
+		if (value == null) {
+			throw new SyncException("Paramètre obligatoire manquant : " + name);
+		}
+		return value;
 	}
 
 	private static Optional<String> config(String key) {
@@ -266,9 +302,10 @@ abstract class AbstractSyncManager {
 	private WebDriver driver() {
 		WebDriver driver = ThucydidesWebDriverSupport.getDriver();
 		if (driver != pageLoadTimeoutAppliedTo) {
+			Duration pageLoadTimeout = resolvePageLoadTimeout();
 			pageLoadTimeoutAppliedTo = driver; // posé d'abord : un refus ne doit pas re-tenter à chaque résolution
 			try {
-				driver.manage().timeouts().pageLoadTimeout(resolvePageLoadTimeout());
+				driver.manage().timeouts().pageLoadTimeout(pageLoadTimeout);
 			} catch (RuntimeException refused) {
 				// certains drivers/contextes refusent ce réglage → best-effort, on n'échoue pas pour ça
 			}
@@ -293,18 +330,24 @@ abstract class AbstractSyncManager {
 	 * non-Serenity ou timeouts inaccessibles → l'opération s'exécute sans toggle.
 	 */
 	private <T> T withoutImplicitWait(Supplier<T> operation) {
-		ConfigurableTimeouts timeouts;
+		WebDriver driver;
+		try {
+			driver = driver();
+		} catch (SyncException invalidConfig) {
+			throw invalidConfig;
+		} catch (RuntimeException unavailable) {
+			return operation.get();
+		}
+		// Exécuter hors du try de préparation : une mutation en échec ne doit jamais être rejouée ici.
+		if (!(driver instanceof ConfigurableTimeouts timeouts)) {
+			return operation.get();
+		}
 		Duration previous;
 		try {
-			WebDriver driver = driver();
-			if (!(driver instanceof ConfigurableTimeouts configurable)) {
-				return operation.get(); // driver hors Serenity → rien à neutraliser à ce niveau
-			}
-			timeouts = configurable;
 			previous = timeouts.getCurrentImplicitTimeout();
 			timeouts.setImplicitTimeout(Duration.ZERO);
 		} catch (RuntimeException noToggle) {
-			return operation.get(); // pas de driver / timeouts inaccessibles → exécution sans toggle
+			return operation.get(); // timeouts inaccessibles → exécution sans toggle
 		}
 		try {
 			return operation.get();
@@ -358,6 +401,8 @@ abstract class AbstractSyncManager {
 	 * {@link SyncException} (frontière D18, cause conservée).
 	 */
 	private void await(By locator, Duration awaitTimeout, Consumer<WebElementFacade> waitAction) {
+		required(locator, "locator");
+		positive(awaitTimeout);
 		try {
 			waitAction.accept(resolveForWait(locator, awaitTimeout));
 		} catch (RuntimeException failure) {
@@ -380,6 +425,8 @@ abstract class AbstractSyncManager {
 	 * (ex. prédicats web de {@code WebSync}) sans leur exposer le {@code WebElementFacade} lui-même.
 	 */
 	boolean query(By locator, Predicate<WebElementFacade> predicate) {
+		required(locator, "locator");
+		required(predicate, "predicate");
 		return withoutImplicitWait(() -> {
 			try {
 				return predicate.test(resolve(locator));
@@ -433,7 +480,7 @@ abstract class AbstractSyncManager {
 		if (!probe(element::isEnabled, true)) {
 			conditions.add(SyncCondition.DISABLED);
 		}
-		if (!inViewport(driver, element)) {
+		if (!conditions.contains(SyncCondition.HIDDEN) && !inViewport(driver, element)) {
 			conditions.add(SyncCondition.OUT_OF_BOUNDS);
 		}
 		// L'interception présuppose que tout le reste est OK → testée en dernier, seule.
@@ -478,29 +525,49 @@ abstract class AbstractSyncManager {
 	}
 
 	// ============================================================================================
-	// Sentinelle JS de détection d'async (lot 2c) — EMPLACEMENT RÉSERVÉ, à finaliser demain
+	// Sentinelle JS de détection d'async (lot 2c) sur demande
 	// ============================================================================================
 
-	/**
-	 * Action <b>mutante</b> (susceptible de déclencher un chargement asynchrone / re-render). Aujourd'hui =
-	 * simple synchro par {@link #fluentWait}. Les commentaires ci-dessous marquent l'<b>emplacement</b> de
-	 * la sentinelle JS (lot 2c), à câbler sur la structure de référence :
-	 * <ul>
-	 *   <li><b>avant</b> l'action : déposer un <b>drapeau</b> dans le DOM ;</li>
-	 *   <li><b>après</b> l'action : relire le drapeau — <b>disparu</b> = un re-render a balayé le contexte
-	 *       (chargement async en cours) → attendre qu'il retombe ; <b>encore là</b> = rien de majeur.</li>
-	 * </ul>
-	 * Principe voulu : <b>cheap à vide</b> (pas de {@code sleep} systématique), polling uniquement s'il y a
-	 * réellement de l'async. Aucune {@code readyState} (l'async n'en change pas). Vide pour l'instant → aucun
-	 * impact perf.
-	 */
+	AbstractSyncManager(AbstractSyncManager source) {
+		this.networkWait = true;
+		this.timeout = source.timeout;
+		this.parent = source.parent;
+		this.containerLocator = source.containerLocator;
+	}
+
+	static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("qa.sync");
+
 	void act(By locator, Consumer<WebElementFacade> action) {
-		// ── Emplacement sentinelle JS (lot 2c) : dépôt du drapeau AVANT l'action ──
-		fluentWait(locator, element -> {
-			action.accept(element);
-			return null;
+		required(locator, "locator");
+		required(action, "action");
+		mutate(locator, () -> action.accept(resolve(locator)));
+	}
+
+	/** Une seule horloge. Après succès, seule la sentinelle est sondée, jamais de second clic. */
+	private void mutate(By locator, Runnable action) {
+		required(locator, "locator");
+		withoutImplicitWait(() -> {
+			var mutation = new Supplier<Void>() {
+				private boolean completed;
+
+				@Override
+				public Void get() {
+					if (!completed) {
+						if (networkWait) {
+							RenderProbe.install(js(driver()));
+						}
+						action.run();
+						completed = true;
+					}
+					if (networkWait && RenderProbe.busy(js(driver()))) {
+						throw new StaleElementReferenceException("Rendu ou requête réseau en cours");
+					}
+					return null;
+				}
+			};
+			return poll(locator, resolveTimeout(), resolvePolling(), mutation,
+					() -> mutation.completed ? Set.of() : diagnose(locator));
 		});
-		// ── Emplacement sentinelle JS (lot 2c) : relecture du drapeau APRÈS l'action ──
 	}
 
 	/**
@@ -526,14 +593,11 @@ abstract class AbstractSyncManager {
 	 * propre (audit bytecode), leur comportement temporel est donc déjà celui du seul {@link #poll}.
 	 */
 	void actRaw(By locator, Consumer<WebElement> action) {
-		withoutImplicitWait(() -> poll(locator, resolveTimeout(), resolvePolling(),
-				() -> {
-					WebElement element = resolveElement(locator);
-					requireEnabled(element);
-					action.accept(element);
-					return null;
-				},
-				() -> diagnose(locator)));
+		mutate(locator, () -> {
+			WebElement element = resolveElement(locator);
+			requireEnabled(element);
+			action.accept(element);
+		});
 		notifyScreenChange();
 	}
 
@@ -608,11 +672,13 @@ abstract class AbstractSyncManager {
 
 	/** Clique/active l'élément cible une fois visible et interactable (WebElement#click). */
 	public void click(By locator) {
+		LOG.debug("click");
 		actRaw(locator, WebElement::click);
 	}
 
 	/** Saisit du texte après avoir vidé le champ (WebElementFacade#type). */
 	public void type(By locator, CharSequence... keysToSend) {
+		LOG.debug("type");
 		CharSequence[] keys = nonNullKeys(keysToSend);
 		actRaw(locator, element -> {
 			element.clear();
@@ -633,12 +699,13 @@ abstract class AbstractSyncManager {
 
 	/**
 	 * Saisit une <b>valeur sensible</b> dans le champ cible : la valeur en clair ({@code secret.value()})
-	 * est tapée dans le DOM. <b>Point unique</b> où un {@link Secret} est déballé pour la saisie. Le
-	 * <b>log d'action masqué</b> ({@code secret.toString()}) sera ajouté avec le domaine LOG (différé) ; le
+	 * est tapée dans le DOM. <b>Point unique</b> où un {@link Secret} est déballé pour la saisie. Le journal ne reçoit que le nom de l’action. Le
 	 * masquage du DOM à l'échec est déjà couvert par le blanking des champs {@code type=password}
 	 * ({@code TestFailureManager}).
 	 */
 	public void type(By locator, Secret secret) {
+		required(secret, "secret");
+		LOG.debug("type");
 		actRaw(locator, element -> {
 			element.clear();
 			element.sendKeys(secret.value());
@@ -647,6 +714,7 @@ abstract class AbstractSyncManager {
 
 	/** Saisit du texte puis presse Entrée (WebElementFacade#typeAndEnter). */
 	public void typeAndEnter(By locator, String value) {
+		LOG.debug("typeAndEnter");
 		actRaw(locator, element -> {
 			element.clear();
 			element.sendKeys(value, Keys.ENTER);
@@ -655,6 +723,7 @@ abstract class AbstractSyncManager {
 
 	/** Vide la valeur de l'élément cible (WebElement#clear). */
 	public void clear(By locator) {
+		LOG.debug("clear");
 		actRaw(locator, WebElement::clear);
 	}
 
@@ -798,16 +867,21 @@ abstract class AbstractSyncManager {
 	 * des {@code should…} (D22-bis) — une seule horloge (la boucle), le prédicat n'attend pas lui-même.
 	 */
 	void tryAssert(By locator, BooleanSupplier condition, String message) {
-		SoftAssertions.check(() -> withoutImplicitWait(() -> {
-			long deadlineNanos = System.nanoTime() + resolveTimeout().toNanos();
+		required(locator, "locator");
+		required(condition, "condition");
+		// Chaque prédicat passe par query(), qui neutralise déjà l'attente implicite.
+		SoftAssertions.check(() -> {
+			long budget = resolveTimeout().toNanos();
+			long interval = resolvePolling().toNanos();
+			long start = System.nanoTime();
 			while (!condition.getAsBoolean()) {
-				if (System.nanoTime() >= deadlineNanos) {
+				long remaining = budget - (System.nanoTime() - start);
+				if (remaining <= 0) {
 					throw new AssertionError(message + " : " + locator);
 				}
-				sleepQuietly(resolvePolling());
+				sleepQuietly(Duration.ofNanos(Math.min(interval, remaining)));
 			}
-			return null;
-		}));
+		});
 	}
 
 	/** Échoue si l'élément n'est pas (ou ne devient pas) visible (WebElementState#shouldBeVisible). */

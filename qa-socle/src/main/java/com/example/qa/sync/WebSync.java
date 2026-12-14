@@ -37,6 +37,21 @@ public final class WebSync extends AbstractSyncManager {
 		super(timeout);
 	}
 
+	private WebSync(WebSync source) {
+		super(source);
+	}
+
+	/**
+	 * Retourne une vue qui attend la fin des XHR et la résolution des promesses fetch après
+	 * clic, saisie, effacement ou soumission. Le suivi JavaScript reste installé dans le document.
+	 * Réserver aux pages sans requête permanente ni alerte native. Pour un rendu différé
+	 * (temporisation, lecture du corps fetch), attendre aussi la cible avec la façade.
+	 * @return vue conservant le profil et le périmètre de recherche
+	 */
+	public WebSync withNetworkWait() {
+		return new WebSync(this);
+	}
+
 	/** Vue bornée {@code within} (usage interne, cf. {@link #within(By)}). */
 	WebSync(AbstractSyncManager parent, By container) {
 		super(parent, container);
@@ -53,21 +68,25 @@ public final class WebSync extends AbstractSyncManager {
 
 	/** Soumet le formulaire contenant l'élément cible (WebElement#submit). */
 	public void submit(By locator) {
+		LOG.debug("submit");
 		act(locator, WebElementFacade::submit);
 	}
 
 	/** Double-clic sur l'élément cible (WebElementFacade#doubleClick). */
 	public void doubleClick(By locator) {
+		LOG.debug("doubleClick");
 		actRaw(locator, element -> new Actions(currentDriver()).doubleClick(element).perform());
 	}
 
 	/** Clic droit / contextuel sur l'élément cible (WebElementFacade#contextClick). */
 	public void contextClick(By locator) {
+		LOG.debug("contextClick");
 		actRaw(locator, element -> new Actions(currentDriver()).contextClick(element).perform());
 	}
 
 	/** Saisit du texte puis presse Tab (WebElementFacade#typeAndTab). */
 	public void typeAndTab(By locator, String value) {
+		LOG.debug("typeAndTab");
 		actRaw(locator, element -> {
 			element.clear();
 			element.sendKeys(value);
@@ -108,6 +127,7 @@ public final class WebSync extends AbstractSyncManager {
 	 * native : pas de défilement, pas de vérification de visibilité ni de recouvrement.
 	 */
 	public void clickViaJS(By locator) {
+		LOG.debug("clickViaJS");
 		actRaw(locator, element -> js(currentDriver()).executeScript(CLICK_VIA_JS_SCRIPT, element));
 	}
 
@@ -124,6 +144,7 @@ public final class WebSync extends AbstractSyncManager {
 	 * @param value texte à saisir (non {@code null})
 	 */
 	public void typeViaJS(By locator, String value) {
+		LOG.debug("typeViaJS");
 		actRaw(locator, element -> js(currentDriver()).executeScript(TYPE_VIA_JS_SCRIPT, element, value));
 	}
 

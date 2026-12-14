@@ -1,7 +1,20 @@
 package com.example.qa.sync;
 
 import java.time.Duration;
-import org.openqa.selenium.By;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+
+import io.appium.java_client.*;
+import io.appium.java_client.android.nativekey.*;
+import io.appium.java_client.remote.SupportsContextSwitching;
+import io.appium.java_client.remote.SupportsRotation;
+import net.thucydides.core.webdriver.WebDriverFacade;
+import org.openqa.selenium.*;
+import org.openqa.selenium.interactions.Interactive;
+import org.openqa.selenium.interactions.Sequence;
 
 /**
  * Façade de synchronisation et d'interaction <b>mobile</b> (Appium).
@@ -25,15 +38,53 @@ import org.openqa.selenium.By;
  * <p><b>Non extensible</b> (D15) : cette façade est {@code final}. Le socle est livré recetté par
  * {@code qa-test} ; un défaut se corrige <b>dans le socle</b>, jamais par une surcharge côté projet.
  *
- * <p>Squelette — signatures arrêtées (étape 6). Implémentation des gestes mobiles <b>différée hors
- * périmètre étape 8</b> (pas de pilote mobile à ce stade) : chaque geste lève pour l'instant
- * {@link UnsupportedOperationException} (échec franc si appelé avant implémentation), et sera câblé au
- * démarrage d'un pilote mobile.
+ * <p>Les gestes tactiles ciblent le contexte natif. Voir docs/mobile.md pour les limites par plateforme.
  */
 public final class MobileSync extends AbstractSyncManager {
+	private static final Duration TAP = Duration.ofMillis(60);
+	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("qa.mobile");
 
-	/** Message des gestes mobiles non encore implémentés (différés — cf. javadoc de classe). */
-	private static final String DIFFERE = "Geste mobile non implémenté (différé — hors périmètre étape 8)";
+	private <T> T device(Class<T> type) {
+		WebDriver driver = currentDriver();
+		if (driver instanceof WebDriverFacade facade) {
+			driver = facade.getProxiedDriver();
+		}
+		if (!type.isInstance(driver)) {
+			throw new SyncException("Fonction mobile indisponible : " + type.getSimpleName());
+		}
+		return type.cast(driver);
+	}
+
+	private <T> T run(String name, Supplier<T> action) {
+		LOG.info("Mobile : {}", name);
+		try {
+			return action.get();
+		} catch (WebDriverException | IllegalArgumentException error) {
+			// Les erreurs de transport peuvent inclure le contenu des fichiers.
+			throw new SyncException("Échec mobile " + name + " (" + error.getClass().getSimpleName() + ")");
+		}
+	}
+
+	private void command(String name, Runnable action) {
+		run(name, () -> {
+			action.run();
+			return null;
+		});
+	}
+
+	private void gesture(String name, Sequence sequence) {
+		command(name, () -> device(Interactive.class).perform(List.of(sequence)));
+	}
+
+	private String appId() {
+		Capabilities caps = device(HasCapabilities.class).getCapabilities();
+		for (String key : List.of("appium:appPackage", "appium:bundleId", "appPackage", "bundleId")) {
+			if (caps.getCapability(key) instanceof String id && !id.isBlank()) {
+				return id;
+			}
+		}
+		throw new SyncException("Capacité appium:appPackage ou appium:bundleId requise.");
+	}
 
 	/** Façade mobile au profil de timeout par défaut ({@link SyncTimeout#MEDIUM}). */
 	public MobileSync() {
@@ -61,57 +112,72 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Tape une fois sur l'élément cible. */
 	public void tap(By locator) {
-		throw new UnsupportedOperationException(DIFFERE);
+		tapAt(Touch.center(getRect(locator)));
 	}
 
 	/** Tape une fois aux coordonnées écran données. */
 	public void tap(int x, int y) {
-		throw new UnsupportedOperationException(DIFFERE);
+		tapAt(new Point(x, y));
+	}
+
+	private void tapAt(Point point) {
+		gesture("tap", Touch.tap(point, TAP, false));
 	}
 
 	/** Double-tape sur l'élément cible. */
 	public void doubleTap(By locator) {
-		throw new UnsupportedOperationException(DIFFERE);
+		gesture("doubleTap", Touch.tap(Touch.center(getRect(locator)), TAP, true));
 	}
 
 	/** Appui long sur l'élément cible pendant la durée donnée. */
 	public void longPress(By locator, Duration duration) {
-		throw new UnsupportedOperationException(DIFFERE);
+		gesture("longPress", Touch.tap(Touch.center(getRect(locator)), duration, false));
 	}
 
 	/** Glisse d'un point à un autre (coordonnées écran). */
 	public void swipe(int startX, int startY, int endX, int endY, Duration duration) {
-		throw new UnsupportedOperationException(DIFFERE);
+		gesture("swipe", Touch.move("swipe", new Point(startX, startY), new Point(endX, endY),
+				Duration.ZERO, duration));
 	}
 
 	/** Balaye l'élément cible dans une direction (haut/bas/gauche/droite). */
 	public void swipe(By locator, SwipeDirection direction) {
-		throw new UnsupportedOperationException(DIFFERE);
+		gesture("swipe", Touch.swipe(getRect(locator), direction));
 	}
 
 	/** Fait défiler jusqu'à rendre l'élément cible visible. */
 	public void scrollTo(By locator) {
-		throw new UnsupportedOperationException(DIFFERE);
+		for (int i = 0; i <= 10; i++) {
+			if (count(locator) > 0 && isCurrentlyVisible(locator)) {
+				return;
+			}
+			if (i < 10) {
+				Dimension size = currentDriver().manage().window().getSize();
+				gesture("scrollTo", Touch.swipe(new Rectangle(new Point(0, 0), size), SwipeDirection.UP));
+			}
+		}
+		throw new SyncException("Élément invisible après 10 balayages : " + locator);
 	}
 
 	/** Fait défiler le conteneur cible dans une direction. */
 	public void scroll(By container, SwipeDirection direction) {
-		throw new UnsupportedOperationException(DIFFERE);
+		swipe(container, direction);
 	}
 
 	/** Pince (zoom arrière) sur l'élément cible. */
 	public void pinch(By locator) {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("pinch", () -> device(Interactive.class).perform(Touch.scale(getRect(locator), false)));
 	}
 
 	/** Écarte (zoom avant) sur l'élément cible. */
 	public void zoom(By locator) {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("zoom", () -> device(Interactive.class).perform(Touch.scale(getRect(locator), true)));
 	}
 
 	/** Glisser-déposer d'un élément source vers un élément cible. */
 	public void dragAndDrop(By source, By target) {
-		throw new UnsupportedOperationException(DIFFERE);
+		gesture("dragAndDrop", Touch.move("drag", Touch.center(getRect(source)), Touch.center(getRect(target)),
+				Duration.ofMillis(600), Duration.ofMillis(550)));
 	}
 
 	// ============================================================================================
@@ -120,17 +186,26 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Masque le clavier virtuel s'il est affiché. */
 	public void hideKeyboard() {
-		throw new UnsupportedOperationException(DIFFERE);
+		if (isKeyboardShown()) {
+			command("hideKeyboard", () -> device(HidesKeyboard.class).hideKeyboard());
+		}
 	}
 
 	/** Le clavier virtuel est-il actuellement affiché. */
 	public boolean isKeyboardShown() {
-		throw new UnsupportedOperationException(DIFFERE);
+		return run("isKeyboardShown", () -> device(HasOnScreenKeyboard.class).isKeyboardShown());
 	}
 
 	/** Presse une touche matérielle/système (back, home, volume...) identifiée par {@code keyName}. */
 	public void pressKey(String keyName) {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("pressKey", () -> {
+			if ("ios".equalsIgnoreCase(String.valueOf(device(HasCapabilities.class)
+					.getCapabilities().getCapability("platformName")))) {
+				device(JavascriptExecutor.class).executeScript("mobile: pressButton", Map.of("name", keyName));
+			} else {
+				device(PressesKey.class).pressKey(new KeyEvent(AndroidKey.valueOf(keyName.toUpperCase(Locale.ROOT))));
+			}
+		});
 	}
 
 	// ============================================================================================
@@ -139,32 +214,36 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Passe l'appareil en mode portrait. */
 	public void rotatePortrait() {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("portrait", () -> device(SupportsRotation.class).rotate(ScreenOrientation.PORTRAIT));
 	}
 
 	/** Passe l'appareil en mode paysage. */
 	public void rotateLandscape() {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("landscape", () -> device(SupportsRotation.class).rotate(ScreenOrientation.LANDSCAPE));
 	}
 
 	/** Orientation courante de l'appareil (ex. {@code "PORTRAIT"} / {@code "LANDSCAPE"}). */
 	public String getOrientation() {
-		throw new UnsupportedOperationException(DIFFERE);
+		return run("orientation", () -> device(SupportsRotation.class).getOrientation().name());
 	}
 
 	/** Bascule vers le contexte natif de l'application. */
 	public void switchToNativeContext() {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("native", () -> device(SupportsContextSwitching.class).context("NATIVE_APP"));
 	}
 
 	/** Bascule vers le premier contexte WebView disponible. */
 	public void switchToWebViewContext() {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("webview", () -> {
+			var contexts = device(SupportsContextSwitching.class);
+			contexts.context(contexts.getContextHandles().stream().filter(c -> c.startsWith("WEBVIEW"))
+					.findFirst().orElseThrow(() -> new SyncException("Aucune WebView disponible.")));
+		});
 	}
 
 	/** Nom du contexte courant (ex. {@code "NATIVE_APP"} / {@code "WEBVIEW_..."}). */
 	public String getCurrentContext() {
-		throw new UnsupportedOperationException(DIFFERE);
+		return run("context", () -> device(SupportsContextSwitching.class).getContext());
 	}
 
 	// ============================================================================================
@@ -173,26 +252,31 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Met l'application au premier plan (lancement / réveil). */
 	public void launchApp() {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("launchApp", () -> device(InteractsWithApps.class).activateApp(appId()));
 	}
 
 	/** Met l'application en arrière-plan pour la durée donnée. */
 	public void runAppInBackground(Duration duration) {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("background", () -> device(InteractsWithApps.class).runAppInBackground(duration));
 	}
 
-	/** Réinitialise l'application sous test. */
+	/** Redémarre le processus de l’application sans effacer ses données. */
 	public void resetApp() {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("resetApp", () -> {
+			String id = appId();
+			var apps = device(InteractsWithApps.class);
+			apps.terminateApp(id);
+			apps.activateApp(id);
+		});
 	}
 
 	/** Envoie un fichier sur l'appareil au chemin distant donné. */
 	public void pushFile(String remotePath, byte[] data) {
-		throw new UnsupportedOperationException(DIFFERE);
+		command("pushFile", () -> device(PushesFiles.class).pushFile(remotePath, Base64.getEncoder().encode(data)));
 	}
 
 	/** Récupère un fichier de l'appareil au chemin distant donné. */
 	public byte[] pullFile(String remotePath) {
-		throw new UnsupportedOperationException(DIFFERE);
+		return run("pullFile", () -> device(PullsFiles.class).pullFile(remotePath));
 	}
 }

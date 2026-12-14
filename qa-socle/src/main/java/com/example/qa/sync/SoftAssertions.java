@@ -40,6 +40,18 @@ final class SoftAssertions {
 	public static final boolean SOFT_DEFAULT = false;
 
 	/** Échecs souples accumulés pour le thread de test courant. Purgé par {@link #assertAllAndClear()}. */
+	// Sans callback de fin sur ce thread, l'échec doit remonter immédiatement.
+	private static final ThreadLocal<Boolean> ACTIVE = new ThreadLocal<>();
+
+	static void beginTest() {
+		ACTIVE.set(true);
+	}
+
+	static void endTest() {
+		ACTIVE.remove();
+		COLLECTED.remove();
+	}
+
 	private static final ThreadLocal<List<AssertionError>> COLLECTED = ThreadLocal.withInitial(ArrayList::new);
 
 	private SoftAssertions() {
@@ -72,7 +84,7 @@ final class SoftAssertions {
 		try {
 			assertion.run();
 		} catch (AssertionError failure) {
-			if (!isSoftEnabled()) {
+			if (!Boolean.TRUE.equals(ACTIVE.get()) || !isSoftEnabled()) {
 				throw failure;
 			}
 			COLLECTED.get().add(failure);
