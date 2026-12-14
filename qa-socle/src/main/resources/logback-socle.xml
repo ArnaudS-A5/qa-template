@@ -1,0 +1,11 @@
+<configuration>
+    <appender name="QA_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <logger name="qa" level="${qa.logger.level:-WARN}"/>
+    <root level="WARN">
+        <appender-ref ref="QA_CONSOLE"/>
+    </root>
+</configuration>

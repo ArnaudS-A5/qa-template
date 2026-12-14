@@ -41,7 +41,7 @@ import org.openqa.selenium.WebDriver;
  * <p><b>Limite assumée</b> : {@code PageObject} continue d'exposer l'API Serenity native
  * ({@code $()}, {@code find()}, {@code element()}), qui <b>court-circuite</b> la synchro du socle
  * (profils, diagnostic, no-leak). Cette classe rend le bon geste immédiat, elle ne l'impose pas ;
- * la détection des contournements relève d'une règle ArchUnit livrée séparément.
+ * la détection des contournements relève d'une règle ArchUnit du socle ({@code qa.archunit.pageObjects}).
  */
 public abstract class QaPageObject extends PageObject {
 

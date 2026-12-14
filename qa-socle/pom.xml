@@ -34,6 +34,10 @@
     <description>Socle d'outils QA custom (WebSync, DataFileManager, TestFailureManager).</description>
 
     <dependencies>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+        </dependency>
         <!-- ========== Imposées et transmises au consommateur (scope compile) ========== -->
 
         <!-- Selenium : version imposée par le socle. -->
@@ -52,7 +56,11 @@
             <artifactId>serenity-junit5</artifactId>
         </dependency>
 
-        <!-- Apache POI : Excel, Excel chiffré (.xlsx protégé) et CSV. -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+        </dependency>
+        <!-- Apache POI : Excel, Excel chiffré (.xlsx protégé). -->
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi</artifactId>
@@ -62,16 +70,7 @@
             <artifactId>poi-ooxml</artifactId>
         </dependency>
 
-        <!-- Journalisation : API SLF4J (compile, transmise aux consommateurs)
-             + implémentation Logback (runtime aujourd'hui).
-             Cf. D16-bis : pas de façade de log maison (QaLogger supprimée) — le log
-             d'action passe par SLF4J natif ; l'uniformité vient du default Logback du
-             socle (LogbackConfigurator).
-             ⚠️ Étape 8 : Logback passera en scope `compile` (pour que LogbackConfigurator
-             implémente ch.qos.logback.classic.spi.Configurator) ; le couplage au binding côté
-             consommateur sera alors interdit par une règle ArchUnit (aucune dépendance à
-             ch.qos.logback.. hors com.example.qa.log), et non plus par l'isolation de scope.
-             Les deux changements forment un duo indissociable (D16-bis / D19-α). -->
+        <!-- Logback en compile pour le Configurator. D19 impose SLF4J côté consommateur. -->
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
@@ -79,7 +78,6 @@
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <scope>runtime</scope>
         </dependency>
 
         <!-- JUnit 5 : transmis au consommateur (scope compile).

@@ -10,17 +10,13 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests de câblage des gestionnaires de données.
  *
- * <p>Les classes du socle sont encore des squelettes : ces tests valident pour
- * l'instant le contrat de hiérarchie (interface / abstract / implémentations).
- * Ils seront enrichis avec des cas métier (readRows / writeRows / getValue)
- * dès que la logique sera implémentée.
  */
 class DataFileReaderHierarchyTest {
 
     @Test
     @DisplayName("CsvFileReaderWriter est un DataFileManager via AbstractDataFileManager")
     void csvFileReaderWriterRespecteLaHierarchie() {
-        CsvFileReaderWriter readerWriter = new CsvFileReaderWriter();
+        CsvFileReaderWriter readerWriter = new CsvFileReaderWriter(java.nio.file.Path.of("test.csv"));
 
         assertInstanceOf(AbstractDataFileManager.class, readerWriter);
         assertInstanceOf(DataFileManager.class, readerWriter);
@@ -29,7 +25,7 @@ class DataFileReaderHierarchyTest {
     @Test
     @DisplayName("ExcelFileReaderWriter est un DataFileManager via AbstractDataFileManager")
     void excelFileReaderWriterRespecteLaHierarchie() {
-        ExcelFileReaderWriter readerWriter = new ExcelFileReaderWriter();
+        ExcelFileReaderWriter readerWriter = new ExcelFileReaderWriter(java.nio.file.Path.of("test.xlsx"));
 
         assertInstanceOf(AbstractDataFileManager.class, readerWriter);
         assertInstanceOf(DataFileManager.class, readerWriter);

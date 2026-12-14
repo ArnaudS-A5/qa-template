@@ -1,5 +1,9 @@
 package com.example.qa.data;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.List;
 import java.util.Map;
 
@@ -13,58 +17,79 @@ import java.util.Map;
  * en s'appuyant sur les primitives abstraites {@link #readRawRows(String)} /
  * {@link #writeRawRows(String, List)} que chaque format précise.
  *
- * <p>Squelette — signatures arrêtées (étape 6), corps réel à fournir (étape 8).
  */
 abstract sealed class AbstractDataFileManager implements DataFileManager
 		permits CsvFileReaderWriter, ExcelFileReaderWriter {
 
-	/** Message du commun data non encore implémenté (mapping/en-têtes à fournir à l'étape 8). */
-	private static final String A_FOURNIR = "DataFileManager non implémenté (domaine data — à fournir étape 8)";
-
 	@Override
 	public List<Map<String, String>> readRows() {
-		throw new UnsupportedOperationException(A_FOURNIR);
+		return readRows(null);
 	}
 
 	@Override
 	public List<Map<String, String>> readRows(String source) {
-		throw new UnsupportedOperationException(A_FOURNIR);
+		List<List<String>> raw = readRawRows(source);
+		if (raw.isEmpty()) return List.of();
+		List<String> headers = raw.get(0);
+		validateHeaders(headers);
+		List<Map<String, String>> rows = new ArrayList<>();
+		for (int i = 1; i < raw.size(); i++) {
+			List<String> cells = raw.get(i);
+			if (cells.size() > headers.size()) {
+				throw new DataFileException("Colonnes sans en-tête à la ligne " + (i + 1));
+			}
+			Map<String, String> row = new LinkedHashMap<>();
+			for (int j = 0; j < headers.size(); j++) {
+				row.put(headers.get(j), j < cells.size() ? cells.get(j) : "");
+			}
+			rows.add(row);
+		}
+		return rows;
+	}
+
+	private static void validateHeaders(List<String> headers) {
+		if (headers.isEmpty() || headers.stream().anyMatch(h -> h == null || h.isBlank())
+				|| headers.stream().distinct().count() != headers.size()) {
+			throw new DataFileException("En-têtes absents, vides ou en double");
+		}
 	}
 
 	@Override
 	public String getValue(int rowIndex, String column) {
-		throw new UnsupportedOperationException(A_FOURNIR);
+		List<Map<String, String>> rows = readRows();
+		if (rowIndex < 0 || rowIndex >= rows.size()) {
+			throw new DataFileException("Index hors limites : " + rowIndex);
+		}
+		String value = rows.get(rowIndex).get(column);
+		if (value == null) throw new DataFileException("Colonne inconnue : " + column);
+		return value;
 	}
 
 	@Override
 	public void writeRows(List<Map<String, String>> rows) {
-		throw new UnsupportedOperationException(A_FOURNIR);
+		writeRows(null, rows);
 	}
 
 	@Override
 	public void writeRows(String source, List<Map<String, String>> rows) {
-		throw new UnsupportedOperationException(A_FOURNIR);
+		if (rows == null || rows.stream().anyMatch(Objects::isNull)) {
+			throw new DataFileException("Jeu de données ou ligne null");
+		}
+		var keys = new LinkedHashSet<String>();
+		rows.forEach(row -> keys.addAll(row.keySet()));
+		List<List<String>> raw = new ArrayList<>();
+		if (!rows.isEmpty()) {
+			List<String> headers = new ArrayList<>(keys);
+			validateHeaders(headers);
+			raw.add(headers);
+			for (var row : rows) {
+				raw.add(headers.stream().map(h -> Objects.toString(row.get(h), "")).toList());
+			}
+		}
+		writeRawRows(source, raw);
 	}
 
-	// ============================================================================================
-	// Primitives propres au format (à fournir par chaque sous-classe)
-	// ============================================================================================
-
-	/**
-	 * Lit les lignes brutes de la source (1ʳᵉ ligne = en-têtes), sans interprétation commune.
-	 *
-	 * @param source nom de la source (feuille Excel) ; {@code null} = source par défaut
-	 * @return les lignes brutes, chaque ligne étant la liste ordonnée de ses cellules
-	 * @throws DataFileException en cas d'échec de lecture propre au format
-	 */
 	protected abstract List<List<String>> readRawRows(String source);
 
-	/**
-	 * Écrit les lignes brutes (1ʳᵉ ligne = en-têtes) dans la source, sans interprétation commune.
-	 *
-	 * @param source nom de la source (feuille Excel) ; {@code null} = source par défaut
-	 * @param rawRows les lignes brutes à écrire (en-têtes inclus)
-	 * @throws DataFileException en cas d'échec d'écriture propre au format
-	 */
-	protected abstract void writeRawRows(String source, List<List<String>> rawRows);
+	protected abstract void writeRawRows(String source, List<List<String>> rows);
 }

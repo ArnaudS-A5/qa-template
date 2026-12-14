@@ -19,7 +19,6 @@ import java.util.Map;
  * invalide, classeur chiffré illisible...) est levée en {@link DataFileException} <b>unchecked</b>
  * (D18), l'exception bas-niveau (POI, I/O) étant conservée en {@code cause}.
  *
- * <p>Squelette — signatures arrêtées (étape 6), corps réel à fournir (étape 8).
  */
 public interface DataFileManager {
 
