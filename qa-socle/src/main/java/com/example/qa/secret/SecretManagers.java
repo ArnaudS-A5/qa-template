@@ -19,9 +19,9 @@ package com.example.qa.secret;
  * Secret pwd = secrets.getSecret("db-batch");
  * }</pre>
  *
- * <p>Squelette — signatures arrêtées (étape 6), corps réel à fournir (étape 8).
  */
 public final class SecretManagers {
+	private static final SecretManager INSTANCE = new CyberArkApiClient();
 
 	private SecretManagers() {
 	}
@@ -31,9 +31,9 @@ public final class SecretManagers {
 	 * l'outil de gestion des secrets en place (CyberArk aujourd'hui). Les coordonnées d'infrastructure
 	 * sont résolues par l'implémentation depuis la configuration (D19) — le contrat reste neutre.
 	 *
-	 * @return le gestionnaire de secrets (jamais {@code null} une fois implémenté)
+	 * @return le gestionnaire de secrets (jamais {@code null})
 	 */
 	public static SecretManager get() {
-		return null;
+		return INSTANCE;
 	}
 }

@@ -56,13 +56,13 @@ public final class Secret {
 	/**
 	 * Rendu masqué pour diagnostic : 2 premiers caractères + une étoile par caractère masqué (la longueur
 	 * réelle est donc révélée) + 16 hexa de SHA-256. Ex. (8 caractères) {@code "Bo****** (sha256:0a1b…)"}.
-	 * Pour un secret de 2 caractères ou moins, seuls les caractères réellement présents sont révélés et il
-	 * n'y a aucune étoile.
+	 * Les secrets de deux caractères ou moins ne montrent aucun préfixe.
 	 */
 	public String masked() {
-		int visibleCount = Math.min(VISIBLE_PREFIX, value.length());
-		String visible = value.substring(0, visibleCount);
-		String stars = "*".repeat(value.length() - visibleCount);
+		int length = value.codePointCount(0, value.length());
+		int visibleCount = length <= VISIBLE_PREFIX ? 0 : VISIBLE_PREFIX;
+		String visible = value.substring(0, value.offsetByCodePoints(0, visibleCount));
+		String stars = "*".repeat(length - visibleCount);
 		return visible + stars + " (sha256:" + sha256Prefix() + ")";
 	}
 

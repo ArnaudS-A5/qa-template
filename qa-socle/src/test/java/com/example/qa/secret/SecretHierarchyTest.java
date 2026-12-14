@@ -1,23 +1,28 @@
 package com.example.qa.secret;
 
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.*;
 
-
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Tests de câblage du package secret.
- *
- * <p>Squelette pour l'instant : valide le contrat de hiérarchie (interface neutre /
- * implémentation API CyberArk). À enrichir avec la récupération réelle de secrets
- * une fois implémentée.
- */
 class SecretHierarchyTest {
+    @Test
+    void facadeStable() {
+        assertInstanceOf(CyberArkApiClient.class, SecretManagers.get());
+        assertSame(SecretManagers.get(), SecretManagers.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{bad-leak", "null", "{}", "{\"Content\":false}", "{\"Content\":\"\"}"})
+    void reponseInvalideSansFuite(String body) {
+        SecretException failure = assertThrows(SecretException.class, () -> CyberArkApiClient.extract(body));
+        assertNull(failure.getCause());
+        assertFalse(failure.getMessage().contains("bad-leak"));
+    }
 
     @Test
-    @DisplayName("CyberArkApiClient est un SecretManager")
-    void cyberArkApiClientRespecteLaHierarchie() {
-        assertInstanceOf(SecretManager.class, new CyberArkApiClient());
+    void conserveLesEspacesDuSecret() {
+        assertEquals(" test ", CyberArkApiClient.extract("{\"Content\":\" test \"}").value());
     }
 }

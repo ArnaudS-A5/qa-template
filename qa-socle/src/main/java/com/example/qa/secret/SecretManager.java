@@ -20,7 +20,6 @@ package com.example.qa.secret;
  * {@code (safe, object)} quand plusieurs coffres doivent être ciblés depuis le code. Aucun type
  * spécifique au fournisseur n'apparaît dans le contrat (D12) — d'où l'abandon d'un objet requête.
  *
- * <p>Squelette — signatures arrêtées (étape 6), corps réel à fournir (étape 8).
  */
 public interface SecretManager {
 

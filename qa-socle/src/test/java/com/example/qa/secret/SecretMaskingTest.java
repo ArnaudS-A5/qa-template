@@ -51,7 +51,7 @@ class SecretMaskingTest {
 	void nombreDEtoilesSuitLaLongueur() {
 		assertEquals(6, compterEtoiles(Secret.of("password").masked()));   // 8 - 2
 		assertEquals(9, compterEtoiles(Secret.of("supersecret").masked())); // 11 - 2
-		assertEquals(0, compterEtoiles(Secret.of("ab").masked()));          // 2 - 2
+		assertEquals(2, compterEtoiles(Secret.of("ab").masked()));
 	}
 
 	@Test
@@ -78,11 +78,11 @@ class SecretMaskingTest {
 	}
 
 	@Test
-	@DisplayName("Secret de 2 caractères ou moins : aucune étoile, seuls les caractères présents")
+	@DisplayName("Secret de 2 caractères ou moins : aucun préfixe visible")
 	void secretTresCourt() {
-		assertFalse(Secret.of("ab").masked().contains("*"));          // 0 étoile
-		assertTrue(Secret.of("ab").masked().startsWith("ab (sha256:"));
-		assertEquals("A (sha256:" + Secret.of("A").sha256Prefix() + ")", Secret.of("A").masked());
+		assertTrue(Secret.of("🔐a").masked().startsWith("** (sha256:"));
+		assertTrue(Secret.of("ab").masked().startsWith("** (sha256:"));
+		assertEquals("* (sha256:" + Secret.of("A").sha256Prefix() + ")", Secret.of("A").masked());
 		assertTrue(MASKED_FORMAT.matcher(Secret.of("").masked()).matches());
 	}
 

@@ -11,7 +11,6 @@ package com.example.qa.reporting;
  * homonyme JUnit {@code org.junit.platform.engine.TestExecutionResult}, qui cohabitera dans le listener
  * de reporting AUTO (étape 8). Type package-private → ce renommage n'a aucun impact de compatibilité.
  *
- * <p>Squelette — corps réel à fournir (étape 8).
  */
 final class TestExecutionReport {
 

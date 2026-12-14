@@ -24,7 +24,6 @@ package com.example.qa.reporting;
  * <p><b>Clé de maintenance</b> : {@code qa.reporting.enabled} (défaut {@code true}) — mettre à
  * {@code false} dans {@code serenity.conf} pour désactiver la remontée sans toucher au code.
  *
- * <p>Squelette — signatures arrêtées (étape 6), corps réels à fournir (étape 8).
  */
 interface ReportingManager {
 
