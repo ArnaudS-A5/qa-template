@@ -13,6 +13,18 @@
 > Il ne remplace ni `decisions.md` (le *pourquoi*) ni `points-attention.md` (le *registre des risques*) :
 > il dit **quoi faire, dans quel ordre, et où on en est**.
 
+## 2026-12-15 — Accès au JDD par en-tête (D5)
+
+- [x] Exposer `DataRow` pour les scénarios. Lire et écrire par en-tête sur une même
+  ligne. Conserver les accès techniques par index de `DataFileManager`.
+- [x] Vérifier le chargement unique du CSV, le nom du fichier et de l’en-tête dans
+  les erreurs, et le refus d’une écriture ambiguë, même après `writeRows()`.
+  Le test interne de deux vues distinctes vérifie l’isolation des lignes.
+- [x] Exécuter les 125 tests du socle et comparer le JAR à `a56eeac` avec japicmp.
+  Aucune rupture de compatibilité détectée.
+- [ ] Raccorder les itérations automatiques par ID dans un lot distinct. La vue
+  de scénario attend pour le moment une seule ligne de données.
+
 ## 2026-12-15 — Fichiers de données et publication (D5 et D13)
 
 - [x] Retirer la génération de lignes et le calcul des dates. Le CSV est chargé une fois

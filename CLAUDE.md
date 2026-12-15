@@ -51,7 +51,7 @@ Ajouter un type : `public` seulement si le consommateur en a besoin, sinon packa
 |---|---|---|---|
 | `sync` | `WebSync`, `MobileSync`, `SwipeDirection`, `SyncTimeout`, `SyncException` | `AbstractSyncManager`, `SyncCondition` | Instance créée par le consommateur (`new WebSync()` = profil MEDIUM) |
 | `page` | `QaPageObject` | *(aucun)* | **Héritage** : le PageObject consommateur étend `QaPageObject` et dispose de `web` |
-| `data` | `DataFileManager` (interface), `DataFiles` (factory), `DataFileException` | `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` | Via factory |
+| `data` | `DataRow`, `DataFileManager` (interface), `DataFiles` (factory), `DataFileException` | `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` | Via factory |
 | `secret` | `SecretManager` (interface), `SecretManagers` (factory), `Secret`, `SecretException` | `CyberArkApiClient` | Via factory |
 | `failure` | *(aucun type d'usage)* | `TestFailureManager`, `RawDomCaptureListener` (`public final`, ServiceLoader) | **Auto** — ServiceLoader (présence du jar) |
 | soft-assert (package `sync`) | *(aucun type d'usage)* | `SoftAssertions` ; `SoftAssertionExtension` (`public final`, ServiceLoader) | **Auto** — ServiceLoader Jupiter + autodetection (Parent POM) |

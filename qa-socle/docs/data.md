@@ -13,20 +13,31 @@ ID;nom;prenom;num_contrat
 1;Martin;Anne;
 ```
 
-La classe de test conserve le gestionnaire et affecte les valeurs à des variables locales
-inspectables dans le débogueur. Dans cet exemple, `contractNumber` est le numéro renvoyé
-par l’application à l’étape précédente.
+Déclarer le JDD une fois dans la classe de test. La vue `DataRow` expose seulement
+la lecture et l’écriture par en-tête.
 
 ```java
-DataFileManager data = DataFiles.csv(Path.of("ContratTest.csv"), ';');
-String lastName = data.getValue(0, "nom");
-String firstName = data.getValue(0, "prenom");
-data.setValue(0, "num_contrat", contractNumber);
-String savedNumber = data.getValue(0, "num_contrat");
+private final DataRow jdd = DataFiles
+        .csv(Path.of("ContratTest.csv"), ';')
+        .currentRow();
 ```
 
-L’index `0` désigne la première ligne après les en-têtes. L’index est indépendant de la
-valeur de la colonne `ID`. Le socle ne lance aucune itération automatique.
+Dans la méthode de test, conserver les valeurs dans des variables locales. Ici,
+`contractNumber` est le numéro renvoyé par l’application à l’étape précédente.
+
+```java
+String lastName = jdd.getValue("nom");
+String firstName = jdd.getValue("prenom");
+jdd.setValue("num_contrat", contractNumber);
+String savedNumber = jdd.getValue("num_contrat");
+```
+
+La lecture et l’écriture portent sur la même ligne. Sans contexte d’itération, le
+socle reconnaît la ligne unique après les en-têtes. Si le fichier est vide ou
+contient plusieurs lignes de données, l’accès par en-tête seul lève une
+`DataFileException` avec le nom du fichier. Aucune ligne n’est modifiée en cas
+d’ambiguïté. La colonne `ID` ne pilote pas encore les itérations Serenity.
+
 Le séparateur par défaut est la virgule. Utiliser la surcharge explicite pour le point-virgule.
 
 ## Durée de vie et écriture
@@ -44,6 +55,14 @@ Le séparateur par défaut est la virgule. Utiliser la surcharge explicite pour 
   modifications en mémoire. Pour reprendre la sortie d’un autre scénario, ouvrir le CSV après
   sa sauvegarde. Une instance déjà ouverte doit être recréée pour relire les changements externes.
 - `writeRows` remplace la totalité du tableau. Réserver cette opération aux exports complets.
+
+## Accès technique au tableau
+
+`DataFileManager` conserve les méthodes indexées pour les outils manipulant un tableau
+multiligne et les tests techniques. L’index physique de données commence à zéro après
+l’en-tête. Les appels par en-tête seul sont également disponibles sur le gestionnaire.
+La vue `currentRow()` limite les opérations visibles dans le scénario aux deux méthodes
+de `DataRow`.
 
 ## Autres fichiers
 

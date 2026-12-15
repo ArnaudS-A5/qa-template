@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Contrat <b>neutre</b> de lecture/écriture de fichiers tabulaires.
  *
- * <p>Le consommateur ne dépend que de cette interface : les implémentations
+ * <p>Les scénarios utilisent {@link DataRow}. Les implémentations
  * concrètes ({@code ExcelFileReaderWriter} / {@code CsvFileReaderWriter}) sont <b>package-private</b> (D15) et
  * obtenues via la factory publique {@link DataFiles}, jamais par {@code new} direct. On peut ainsi
  * lire les JDD CSV et manipuler séparément des classeurs Excel (D5).
@@ -22,6 +22,41 @@ import java.util.Map;
  *
  */
 public interface DataFileManager {
+
+	/**
+	 * Lie la lecture et l’écriture du scénario à la ligne courante.
+	 * Sans contexte d’itération, seule une ligne unique peut être retenue.
+	 * La ligne est vérifiée à chaque accès, même après remplacement du tableau.
+	 * @return vue de la ligne courante
+	 */
+	default DataRow currentRow() {
+		return new DataRow(this, () -> {
+			if (readRows().size() != 1) {
+				throw new DataFileException("Ligne courante indéterminée dans le fichier de données");
+			}
+			return 0;
+		});
+	}
+
+	/**
+	 * Lit la ligne courante par en-tête.
+	 * @param column en-tête exact
+	 * @return valeur de la cellule, chaîne vide si la cellule est vide
+	 * @see DataRow#getValue(String)
+	 */
+	default String getValue(String column) {
+		return currentRow().getValue(column);
+	}
+
+	/**
+	 * Écrit dans la ligne courante par en-tête.
+	 * @param column en-tête exact
+	 * @param value valeur littérale
+	 * @see DataRow#setValue(String, String)
+	 */
+	default void setValue(String column, String value) {
+		currentRow().setValue(column, value);
+	}
 
 	/**
 	 * Lit toutes les lignes de la source par défaut (1ʳᵉ feuille pour Excel, tout le fichier pour CSV).

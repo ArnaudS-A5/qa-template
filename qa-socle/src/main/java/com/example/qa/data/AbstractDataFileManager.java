@@ -69,6 +69,21 @@ abstract sealed class AbstractDataFileManager implements DataFileManager
 	}
 
 	@Override
+	public DataRow currentRow() {
+		return new DataRow(this, this::currentIndex);
+	}
+
+	private int currentIndex() {
+		int count = Math.max(0, readRawRows(null).size() - 1);
+		if (count == 0) throw new DataFileException("Aucune ligne de données dans " + file);
+		if (count > 1) {
+			throw new DataFileException("Ligne courante indéterminée dans " + file
+					+ " (" + count + " lignes de données)");
+		}
+		return 0;
+	}
+
+	@Override
 	public String getValue(int rowIndex, String column) {
 		var table = readRawRows(null);
 		int index = columnIndex(table, rowIndex, column);

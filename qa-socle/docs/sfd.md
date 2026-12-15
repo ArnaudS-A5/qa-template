@@ -165,16 +165,16 @@ dans le socle (D15).
 
 Les scénarios de test lisent et mettent à jour des JDD CSV préparés en amont.
 Les classeurs Excel répondent à des besoins distincts.
-**Composants** (package `data`) : `DataFileManager`, `DataFiles`, `DataFileException` (publics) ;
+**Composants** (package `data`) : `DataRow`, `DataFileManager`, `DataFiles`, `DataFileException` (publics) ;
 `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` (package-private).
 **Réf.** : D5, D15, D18.
 
 | ID | Besoin fonctionnel |
 |---|---|
-| **BF-DATA-01** | Le consommateur **doit** dépendre uniquement de l'interface `DataFileManager` ; les implémentations concrètes sont package-private (inaccessibles). |
+| **BF-DATA-01** | Le scénario utilise la vue `DataRow` fournie par `DataFileManager.currentRow()`. Les implémentations de fichiers sont internes. |
 | **BF-DATA-02** | Le socle **doit** modéliser une ligne en `Map<String,String>` (clés = en-têtes de colonnes) et un jeu en `List<Map<String,String>>` **en préservant l'ordre des lignes**. |
-| **BF-DATA-03** | Accès par cellule avec `getValue(int rowIndex, String column)` et `setValue(int rowIndex, String column, String value)`. Les méthodes `readRows` et `writeRows` portent sur le tableau complet, avec ou sans nom de feuille. |
-| **BF-DATA-04** | `getValue` **doit** être 0-based (hors ligne d'en-têtes) et **ne jamais** renvoyer `null` (cellule vide → chaîne vide). |
+| **BF-DATA-03** | Le scénario lit avec `getValue(String column)` et écrit avec `setValue(String column, String value)`. Le socle résout la ligne courante pour les deux opérations. |
+| **BF-DATA-04** | Une cellule vide vaut `""`. Sans ligne courante identifiable, une exception indique le fichier. Les accès techniques par index de `DataFileManager` restent disponibles, à partir de zéro hors en-têtes. |
 | **BF-DATA-05** | L'instanciation **doit** passer exclusivement par la factory `DataFiles` : `excel(Path)`, `excel(Path, String password)`, `csv(Path)`, `csv(Path, char delimiter)`. Aucun `new` direct sur une impl. |
 | **BF-DATA-06** | Le format **Excel** (Apache POI) **doit** gérer les classeurs `.xlsx`, y compris **chiffrés** (ouverts par mot de passe), et la notion de **feuille** comme « source nommée ». |
 | **BF-DATA-07** | Le format **CSV** **doit** gérer le texte délimité (séparateur par défaut ou explicite) ; le paramètre `source` (feuille) **doit** être ignoré sans erreur. |
@@ -418,7 +418,7 @@ D21, roadmap étapes 2 et 10.
 | Domaine | Besoins | Composants | Décisions | Étape roadmap | État signatures |
 |---|---|---|---|---|---|
 | SYNC | BF-SYNC-01…17 | `WebSync`, `MobileSync`, `AbstractSyncManager`, `SwipeDirection`, **`SyncTimeout`**, `SyncException` (publics) ; `SyncCondition`, `SoftAssertions` (package-private) ; `SoftAssertionExtension` (`public final`, ServiceLoader) | D3, D4, D22, D22-bis | 6 → 8 | ✅ **web implémenté** (2026-07-13 : moteur, surface, `within`, `should…`/soft-assert, profils, diagnostic) et **validé au navigateur** (2026-08-02 : C8, `pageLoadTimeout`) ; noms alignés Serenity ; sonde JS en attente (BF-SYNC-03), mobile simulé |
-| DATA | BF-DATA-01…09 | `DataFileManager`, `DataFiles`, `Abstract…`, `Excel`/`Csv…` | D5 | 6 → 8 | ✅ figées |
+| DATA | BF-DATA-01…09 | `DataRow`, `DataFileManager`, `DataFiles`, `Abstract…`, `Excel`/`Csv…` | D5 | 6 → 8 | ✅ figées |
 | SECRET | BF-SEC-01…06 | `SecretManager`, **`SecretManagers`** (factory), `CyberArkApiClient` | D12 | 6 → 8 | ✅ figées + factory |
 | MASK | BF-MASK-01…06 | `Secret` (+ `TestFailureManager`) | D12, D14, D16, D16-bis | 6/7 → 8 | ✅ signatures + format D12 + **masquage `Secret` et DOM (password) implémentés & testés** ; T18 sur Chromium, pilote à confirmer |
 | REPORTING | BF-REP-01…10 | `ReportingListener` (service JUnit), `ReportingManager`, `ReportingMapping`, `TestExecutionReport`, `ExecutionStatus` | D13 | 6 → 8 | ✅ publication automatique, adaptateur optionnel |

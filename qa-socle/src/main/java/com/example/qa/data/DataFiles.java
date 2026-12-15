@@ -10,8 +10,8 @@ import java.nio.file.Path;
  * <p>Un jeu de données de scénario est un fichier CSV existant. Les classeurs
  * restent disponibles pour les autres usages de lecture et d’écriture.
  * <pre>{@code
- * DataFileManager data = DataFiles.csv(Path.of("src/test/resources/ProspectTest.csv"), ';');
- * String name = data.getValue(0, "nom");
+ * DataRow jdd = DataFiles.csv(Path.of("src/test/resources/ProspectTest.csv"), ';').currentRow();
+ * String name = jdd.getValue("nom");
  * }</pre>
  *
  * <p>Le CSV utilise UTF-8 et la virgule par défaut.

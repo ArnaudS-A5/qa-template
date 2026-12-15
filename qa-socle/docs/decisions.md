@@ -249,7 +249,11 @@ Vue) : à faire dans `qa-test`, qui n'est pas modifié pour l'instant.
 
 ## D5 — Gestion des fichiers de données : interface + abstract
 
-- `interface DataFileManager` (contrat : `readRows`, `writeRows`, `getValue`, `setValue`).
+- Dans un scénario, utiliser `DataRow jdd` obtenu par `currentRow()`. Les seuls appels
+  de la vue sont `getValue(column)` et `setValue(column, value)`. La résolution de la ligne
+  appartient au socle. Sans contexte d’itération, la ligne doit être unique.
+- `DataFileManager` conserve l’accès indexé aux cellules pour les usages techniques et
+  permet aussi l’accès par en-tête seul. `readRows` et `writeRows` portent sur le tableau.
 - Les scénarios consomment des JDD CSV préparés en amont. Le socle conserve les valeurs
   littérales, charge le CSV une fois par instance et enregistre chaque modification de cellule
   dans le fichier puis en mémoire. Un seul écrivain à la fois. Excel reste disponible pour
@@ -577,7 +581,8 @@ soient dans **le même package** que leur parent. Conséquences actées :
 | `SoftAssertions` | `sync` | package-private `final` | collecteur `ThreadLocal` + point d'entrée `check()` des `should…` (cf. D22-bis) |
 | `SoftAssertionExtension` | `sync` | `public final` | extension Jupiter auto-découverte (`AfterTestExecutionCallback`, cf. D22-bis) qui draine le collecteur et **fait échouer** le test en mode soft ; jamais référencée par le consommateur |
 | `QaPageObject` | `page` | `public abstract` | **classe de base des PageObjects consommateurs** (2026-08-03) : étend `PageObject` (Serenity), expose `web` (profil `MEDIUM`) + `web(SyncTimeout)`. Type **explicitement destiné à l'héritage** — seule exception à « pas d'extension prévue » (cf. ci-dessous) |
-| `DataFileManager` | `data` | `public interface` | contrat |
+| `DataRow` | `data` | `public final` | vue par en-tête de la ligne courante |
+| `DataFileManager` | `data` | `public interface` | contrat du fichier |
 | `DataFiles` | `data` | `public final` | **factory publique** : seul accès aux impls |
 | `DataFileException` | `data` | `public final`, constructeurs package-private | |
 | `AbstractDataFileManager` | `data` | package-private `abstract sealed` | code commun ; permits `CsvFileReaderWriter`, `ExcelFileReaderWriter` |
