@@ -1421,3 +1421,20 @@ de Serenity s’applique aussi aux sous-étapes, avec un coût en temps et en st
 
 La validation de référence est `FormReportTest` dans `qa-test`. T18 vérifie le rattachement de
 l’erreur au clic sur la cible absente et T82 la poursuite après échecs souples.
+
+### Précision D23 — Localisation de la synchronisation Web (2026-12-15)
+
+Le test garde le déroulé fonctionnel et ses données locales. La classe de Steps orchestre les
+actions et vérifie les résultats métier. Seule la page dérivée de `QaPageObject` utilise `web`
+et choisit les profils et les limites de recherche. Une méthode de page rend un résultat utile
+au scénario, sans transmettre `WebSync` au code appelant. Aucun héritage supplémentaire pour les
+tests ou les Steps. La synchronisation, les reprises et les diagnostics restent dans le socle.
+
+Conserver `AtomicStep` dans `sync`. Les titres, les retours typés et les assertions souples ont
+été éprouvés avec Serenity 4.2.22. Les consommateurs connaissent les annotations Serenity et
+l’héritage des pages. L’accès aux événements de bas niveau reste dans le socle, notamment pour
+les étapes atomiques, les captures et le traitement des échecs. Lors d’une montée de version,
+comparer le JAR à la référence et rejouer les parcours positifs et négatifs avec les rapports,
+sur les navigateurs et le Grid ciblés. La couverture seule ne détecte ni une capture manquante
+ni un changement de propagation des exceptions. Compléter par un projet pilote si les versions
+transitives, les extensions ou la configuration diffèrent de celles de `qa-test`.

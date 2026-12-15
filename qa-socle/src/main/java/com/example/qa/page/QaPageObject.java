@@ -34,9 +34,11 @@ import org.openqa.selenium.WebDriver;
  * pose donc aucun problème — l'initialisation paresseuse défensive (« instancier à la 1ʳᵉ
  * utilisation ») est inutile.
  *
- * <p><b>Oubli impossible</b> : hériter de cette classe est vérifié par le <b>compilateur</b> — sans
- * elle, {@link #web} n'existe pas. Contrairement à un mécanisme opt-in par annotation (écarté par D16),
- * il n'y a pas de cas « oublié qui ne dit rien ».
+ * <p><b>Frontière du scénario</b>. Seule la page utilise {@code web} et choisit le profil
+ * d'attente. Elle expose une opération sur l'écran ou la valeur lue. La classe de Steps
+ * orchestre ces opérations, la classe de test porte les données et le déroulé métier.
+ * Les deux reçoivent des résultats fonctionnels et n'ont pas à acquérir la synchronisation.
+ * Une vue composée avec {@code within} ou {@code withNetworkWait} peut rester privée dans la page.
  *
  * <p><b>Limite assumée</b> : {@code PageObject} continue d'exposer l'API Serenity native
  * ({@code $()}, {@code find()}, {@code element()}), qui <b>court-circuite</b> la synchro du socle

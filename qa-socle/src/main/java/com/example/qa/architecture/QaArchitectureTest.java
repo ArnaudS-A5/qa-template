@@ -1,5 +1,7 @@
 package com.example.qa.architecture;
 
+import com.example.qa.page.QaPageObject;
+import com.example.qa.sync.WebSync;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import net.serenitybdd.core.pages.PageObject;
@@ -33,6 +35,14 @@ class QaArchitectureTest {
                     }))
             .because("utiliser web dans QaPageObject pour conserver la synchronisation du socle");
 
+    // La page hérite de web et web(profil). Ne pas recréer la façade dans chaque page.
+    static final ArchRule INHERITED_WEB = noClasses().that().areAssignableTo(QaPageObject.class)
+            .and().doNotHaveFullyQualifiedName(QaPageObject.class.getName())
+            .should().callConstructorWhere(DescribedPredicate.describe("construire un WebSync",
+                    call -> call.getTargetOwner().isEquivalentTo(WebSync.class)))
+            .because("utiliser web ou web(profil) hérités de QaPageObject")
+            .allowEmptyShould(true);
+
     @Test
     void architecture() {
         String root = System.getProperty("qa.archunit.basePackage", "com.example.qa");
@@ -47,6 +57,7 @@ class QaArchitectureTest {
         check("logging", LOGGING, classes);
         check("facade", FACADE, classes);
         check("pageObjects", PAGE_OBJECTS, classes);
+        check("pageObjects", INHERITED_WEB, classes);
     }
 
     private static void check(String key, ArchRule rule, JavaClasses classes) {

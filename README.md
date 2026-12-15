@@ -6,7 +6,11 @@ consommé **comme dépendance Maven** par les ~17 projets de tests de l'équipe
 
 ## Développer un scénario
 
-Hériter de `QaPageObject` donne accès à `web`. Décrire les éléments par des `By` dans la page.
+La classe de test garde les données et le déroulé du scénario. Les Steps orchestrent les
+opérations des pages. Seule la page choisit les sélecteurs, le profil et les conditions
+d’attente. En héritant de `QaPageObject`, elle dispose de `web` et de `web(SyncTimeout.LONG)`.
+Le socle fournit la synchronisation, y compris pour les vues privées créées avec `within()`.
+Les tests et les Steps métier n’ont aucun `WebSync` à instancier ou à injecter.
 Commencer par une action native. Pour une requête déclenchée par le clic, choisir la vue
 `withNetworkWait()` si la page ne maintient pas de requêtes permanentes. Attendre ensuite
 le résultat métier, car une réponse HTTP peut précéder le rendu.

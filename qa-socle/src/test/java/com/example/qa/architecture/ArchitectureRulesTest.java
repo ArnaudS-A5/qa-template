@@ -16,6 +16,15 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    void pagesUseInheritedSynchronizationForAllProfiles() {
+        var importer = new ClassFileImporter();
+        var result = QaArchitectureTest.INHERITED_WEB.evaluate(
+                importer.importClasses(ForbiddenUsage.RecreatedWebPage.class));
+        org.junit.jupiter.api.Assertions.assertEquals(2, result.getFailureReport().getDetails().size());
+        QaArchitectureTest.INHERITED_WEB.check(importer.importClasses(ForbiddenUsage.ValidPage.class));
+    }
+
+    @Test
     void socle() {
         new QaArchitectureTest().architecture();
     }

@@ -13,6 +13,16 @@
 > Il ne remplace ni `decisions.md` (le *pourquoi*) ni `points-attention.md` (le *registre des risques*) :
 > il dit **quoi faire, dans quel ordre, et où on en est**.
 
+## 2026-12-15 — Synchronisation héritée dans les pages (D23)
+
+- [x] Conserver `AtomicStep` dans le socle et documenter la répartition des responsabilités
+  entre scénario, Steps et Page Object. Les pages utilisent les vues héritées de `QaPageObject`.
+- [x] Vérifier avec ArchUnit les deux constructeurs de `WebSync` dans les pages et accepter les
+  vues héritées. Les 114 tests du socle passent. japicmp ne détecte aucune incompatibilité
+  source ou binaire avec le JAR construit depuis `54958c9`.
+- [x] Valider dans `qa-test` les délais court et standard, les deux sauvegardes sans clic en
+  double, les sous-étapes dépliables et les échecs volontaires T17, T18 et T82 sous Chromium.
+
 ## 2026-12-15 — Rapport Serenity et domaine commun (D23)
 
 - [x] Conserver `com.example.qa` pour le socle et contrôler `com.example.validation` avec ArchUnit.
