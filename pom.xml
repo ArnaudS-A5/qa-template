@@ -264,7 +264,7 @@
       ==========================================================================
       Le POM déclare OÙ publier (distributionManagement, requis par mvn deploy).
       Les CREDENTIALS et la RÉSOLUTION (mirror vers le repo virtuel) restent
-      dans le settings.xml de chaque membre/CI :
+      dans le settings.xml de chaque membre :
         - <server> avec id "artifactory-releases" / "artifactory-snapshots"
           (les ids doivent correspondre EXACTEMENT à ceux ci-dessous),
         - <mirror> vers le repo virtuel pour la résolution des dépendances.

@@ -81,7 +81,7 @@ Enforcer en place) ; gouvernance dépréciation/publication/gate actée en [D21]
 - [x] Maven Wrapper 3.9.9 + `maven-enforcer-plugin` (`requireMavenVersion`, `requireJavaVersion`,
       `banDynamicVersions`, `bannedDependencies`) → **en place (D6-bis)**.
 - [x] Règle de dépréciation : `@Deprecated` + maintien **≥ 3 versions mineures** avant retrait → **acté en D21**.
-- [x] Qui publie une version et **sur quel critère** : **mainteneur, manuel, sur CI verte** → **acté en D21**.
+- [x] Le **mainteneur** publie manuellement la version **après réussite des tests de non-régression** (D21).
 - [x] Non-régression : **quels tests** = tests unitaires socle + projet consommateur dédié (acté
       **D20**) ; **comment elle bloque la release** = **gate Maven (`deploy` après `verify`)** → **acté en D21**.
 
@@ -114,8 +114,8 @@ des constructeurs, donc les signatures. (« Cycle de vie » ≠ publication, cf.
 
 - [x] Source de config : **100 % Serenity** (`serenity.conf` / `serenity.properties` + system props),
       socle **agnostique du fichier** ; aucune couche maison.
-- [x] Portée par composant (WebSync par instance/driver du thread ; data par usage ; secret/reporting
-      singleton stateless ; log d'action sans état — SLF4J natif ; TestFailureManager sans état + dossier unique).
+- [x] Portée par composant (WebSync par instance/driver du thread ; data par usage ; secret singleton stateless,
+      un adaptateur de publication optionnel par listener ; log d'action sans état — SLF4J natif ; TestFailureManager sans état + dossier unique).
 - [x] Thread-safety : règles actées (aucun `static` mutable partagé, état par test délégué à Serenity —
       pas de buffer maison, immuabilité, confinement driver) + choix de l'**option α** acté
       (ArchUnit dans `qa-socle`, Surefire `dependenciesToScan` piloté par le Parent POM). Mise en place
@@ -133,12 +133,12 @@ non-régression exigée par D6 (étape 2).
 
 - [x] **Projet consommateur dédié** comme test principal : exerce le socle contre un **site bidon**
       (vrai navigateur pour `WebSync` : absences d'éléments, locators changés, timeouts).
-- [x] Stratégie retenue pour `CyberArkApiClient` / `AlmApiClient` : **WireMock** (pas de serveur réel).
+- [x] Stratégie retenue pour `CyberArkApiClient` et les éventuels adaptateurs de publication HTTP : **WireMock** (pas de serveur réel).
 - [x] Stratégie retenue pour `ExcelFileReaderWriter` / `CsvFileReaderWriter` : **fixtures** de fichiers
       (Excel chiffré inclus).
 - [x] Stratégie retenue pour `TestFailureManager` (depuis le `TestOutcome` Serenity) : production des
       artefacts + **masquage** (type `Secret`) vérifiés.
-- [x] Stratégie retenue pour la **CI de non-régression** = tests unitaires socle + projet consommateur dédié, contre chaque
+- [x] Stratégie retenue pour la **non-régression** = tests unitaires socle + projet consommateur dédié, contre chaque
       version avant publication (réf. étape 2) — pas de socle isolé.
 
 ---
@@ -195,9 +195,8 @@ l'étape 8.*
 - [x] `SecretManager` (+ `CyberArkApiClient`) — signatures de récupération de secrets posées.
 - [x] `Secret` — contrat public de **valeur sensible** posé (`of`, `value`, `masked`,
       `sha256Prefix`, `toString`) ; implémentation du masquage en étape 7/8.
-- [x] `ReportingManager` (+ `AlmApiClient`, `ExecutionStatus`, `TestExecutionReport`) — signatures
-      arrêtées : `publishStart(String almTestId)` + `publishEnd(TestExecutionReport)`. **Reporting AUTO**
-      (listener du socle) → **tous les types d'usage package-private** dans `reporting`, aucun type public (cf. D13/D15).
+- [x] `ReportingManager` expose `publishStart(String caseReference)` et `publishEnd(TestExecutionReport)`.
+      JUnit charge `ReportingListener` automatiquement. Le consommateur n'effectue aucun appel (D13/D15).
 - [x] **Frontière API `sync`** — **tranché (option A, cf. D15)** : `AbstractSyncManager` reste
       caché (package-private depuis le 2026-10-17), mais ses méthodes publiques (héritées par `WebSync`/`MobileSync`) sont **gelées** →
       garde-fou japicmp **élargi** à l'étape 10. Façades **`final`**, sans surcharge côté projet
@@ -296,9 +295,9 @@ soft-assert** (D22-bis) et le domaine **SYNC web** sont implémentés, testés *
       Parent POM (héritée par les consommateurs) : (1) « pas de champ `static` non-`final` » ;
       (2) **interdiction de dépendre de `ch.qos.logback..` hors `com.example.qa.log`** (cf. D16-bis).
 - [x] `CyberArkApiClient` + tests ; **factory `SecretManagers.get()`** branchée sur l'impl.
-- [x] [Publication automatique](reporting.md) par identifiant logique ou fichier CSV, fournisseur simulé.
+- [x] [Publication automatique](reporting.md) par tag `caseReference` ou fichier CSV `test,target` avec un adaptateur simulé.
 - [x] [MobileSync](mobile.md) avec pilote simulé.
-- [ ] Qualifier sur appareil, coffre et gestionnaire de tests réels. Le connecteur ALM reste optionnel.
+- [ ] Qualifier sur appareil, coffre et gestionnaire de tests réels. L'adaptateur de publication reste optionnel.
 
 ---
 
@@ -315,8 +314,8 @@ brûler de numéro de version.
 - [ ] Recueillir le retour terrain et **ajuster l'API** tant qu'elle n'est pas figée.
 - [ ] **Trancher le découpage d'artefacts** (mono-jar `qa-socle` vs `qa-socle-core`/`qa-socle-data`,
       cf. D6-bis/C10) — irréversible après release (breaking change post-1.0).
-- [ ] Si le reporting AUTO est branché au pilote : **mesurer le coût des sessions ALM** (C9) et valider le
-      cache de token thread-safe (repli : publication agrégée en fin de run, cf. D13).
+- [ ] Si un adaptateur est installé sur le pilote, mesurer le coût des sessions de publication
+      en parallèle et vérifier le comportement sous charge (C9, D13).
 - [ ] Verrouiller l'API quand le pilote est concluant (entrée de l'étape 10).
 
 ---
@@ -331,7 +330,7 @@ baseline publiée — d'où sa place ici (et non avant la 1ʳᵉ release).
 
 - [x] [Profil japicmp](architecture-tests.md) déclenché par `-Dqa.baselineJar=...`.
       Le retrait expérimental de `getTagName(By)` est bien détecté sur les deux façades.
-- [ ] Rendre la comparaison systématique en CI dès que le jar de référence est publié.
+- [ ] Comparer chaque version au jar de référence dès sa publication.
 - [ ] Publier la **version 1.0.0** sur Artifactory.
 - [x] [Guide consommateur](../../README.md) et génération de la Javadoc publique avec
       `./mvnw -pl qa-socle org.apache.maven.plugins:maven-javadoc-plugin:3.11.2:javadoc -Dshow=public`.

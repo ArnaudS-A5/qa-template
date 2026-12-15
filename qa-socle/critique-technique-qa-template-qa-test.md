@@ -195,7 +195,7 @@ Ce risque est déjà identifié dans la documentation sous C7 ; il doit être r�
 1. Créer une interface publique portant explicitement le contrat commun de synchronisation.
 2. Redéclarer explicitement les méthodes publiques dans `WebSync` et `MobileSync`.
 3. Prouver par un test automatisé que l’outil de compatibilité analyse bien les membres hérités.
-4. Compiler en CI un projet consommateur de référence contre l’ancienne et la nouvelle version.
+4. Compiler un projet consommateur de référence contre l’ancienne et la nouvelle version.
 
 ### Recommandation
 
@@ -348,36 +348,6 @@ Lorsque la sentinelle JS sera implémentée, elle ne couvrira qu’une partie de
 - séparer clairement les opérations de lecture, les prédicats et les mutations ;
 - tester qu’une mutation rerendant le DOM attend bien le nouvel état cible.
 
-## 10. P1 — Les tests unitaires ne sont pas exécutés dans la CI du socle
-
-### Constat
-
-Le workflow SonarCloud exécute :
-
-```text
-test-compile sonar:sonar
-```
-
-Les tests sont compilés, mais pas exécutés.
-
-### Risques
-
-- Quality Gate vert malgré une suite rouge ;
-- régression du noyau `poll()` non détectée ;
-- divergence entre analyse statique et comportement ;
-- fausse confiance dans le statut du dépôt.
-
-### Correction
-
-Créer des jobs distincts :
-
-1. `mvn test` pour les tests unitaires du socle ;
-2. analyse Sonar après réussite des tests ;
-3. publication du SNAPSHOT ;
-4. déclenchement du harnais `qa-test` sur le commit exact publié.
-
-L’absence de navigateur sur le runner ne justifie pas de sauter les tests unitaires sans navigateur.
-
 ## 11. P1 — Les coquilles ne doivent jamais retourner `null` ou réussir silencieusement
 
 ### Constat
@@ -385,12 +355,12 @@ L’absence de navigateur sur le runner ne justifie pas de sauter les tests unit
 Tant que les domaines CyberArk, reporting, data ou log restent volontairement incomplets, leur présence n’est pas un défaut. En revanche, certains comportements de coquille sont dangereux :
 
 - `CyberArkApiClient` peut retourner `null` ;
-- `AlmApiClient.publishStart()` et `publishEnd()` peuvent ne rien faire ;
+- dans l’adaptateur provisoire examiné, `publishStart()` et `publishEnd()` pouvaient ne rien faire (cet adaptateur a depuis été retiré) ;
 - un appelant peut croire l’opération réussie.
 
 ### Risque
 
-Le défaut apparaît loin de sa cause, sous forme de `NullPointerException`, de secret absent ou de résultat ALM jamais publié.
+Le défaut apparaît loin de sa cause, sous forme de `NullPointerException`, de secret absent ou de résultat de test jamais publié.
 
 ### Règle recommandée
 
@@ -503,7 +473,6 @@ Plusieurs éléments documentaires sont en retard ou contradictoires :
 
 - classes encore qualifiées de « squelette » alors qu’elles sont implémentées ;
 - fonctions annoncées comme restantes alors qu’un début d’implémentation existe ;
-- commentaire du workflow laissant entendre que les tests sont exécutés ;
 - portée du `pageLoadTimeout` décrite comme liée au driver alors qu’elle est liée à l’instance ;
 - niveau de preuve de certains comportements supérieur aux tests disponibles.
 
@@ -570,31 +539,6 @@ Le code actuel n’appelle pas de critique particulière sur try-with-resources,
 - remontée effective de défauts du socle.
 
 Sa faiblesse principale n’est pas sa conception générale, mais son industrialisation. Le harnais repose encore sur des commandes manuelles, des tests désactivés, des artefacts persistants et des vérificateurs dépendant d’un run préalable.
-
-## 2. P0 — Absence d’exécution automatique en CI
-
-### Constat
-
-Le projet est présenté comme un harnais de non-régression pérenne, mais aucun workflow n’exécute automatiquement ses campagnes.
-
-### Risques
-
-- une modification de `qa-template` peut casser le comportement sans alerte ;
-- les résultats documentés deviennent progressivement historiques ;
-- Chrome et Firefox ne sont pas rejoués sur chaque version du socle ;
-- les tests désactivés peuvent ne plus compiler ou ne plus fonctionner sans être détectés.
-
-### Correction
-
-Créer une pipeline comprenant :
-
-1. installation ou récupération du commit exact de `qa-parent` et `qa-socle` ;
-2. suite déterministe verte ;
-3. campagne Chrome ;
-4. campagne Firefox ;
-5. campagne de tests KO volontaires ;
-6. vérification des artefacts ;
-7. publication des rapports et dossiers KO comme artefacts CI.
 
 ## 3. P0 — Producteurs et vérificateurs d’artefacts non hermétiques
 
@@ -679,7 +623,7 @@ Un même numéro SNAPSHOT peut désigner plusieurs contenus. Il devient difficil
 - JDK et Maven ;
 - paramètres `-D` effectifs.
 
-Ces informations doivent être placées dans le rapport de campagne et dans les artefacts CI.
+Ces informations doivent être placées dans le rapport de campagne et dans les artefacts.
 
 ## 6. P1 — T6 ne valide pas correctement le `pageLoadTimeout`
 
@@ -841,7 +785,7 @@ Certaines bornes utilisent une marge de seulement 200 ms autour de délais de pl
 - démarrage ou ralentissement du navigateur ;
 - polling interne du driver ;
 - antivirus ou I/O ;
-- concurrence CI.
+- exécutions concurrentes.
 
 ### Correction
 
@@ -873,7 +817,7 @@ Ignorer l’interruption est une mauvaise pratique, même dans du code de test.
 
 ## 16. P2 — Sorties console trop nombreuses
 
-Les `System.out.println()` facilitent un spike, mais deviennent bruyants et difficiles à exploiter en CI.
+Les `System.out.println()` facilitent un spike, mais deviennent bruyants et difficiles à exploiter.
 
 ### Action
 
@@ -946,7 +890,7 @@ Sans considérer cette incomplétude comme un défaut de trajectoire, le harnais
 
 ## Lot 3 — Intégration continue
 
-1. Exécuter les tests unitaires de `qa-template` en CI.
+1. Exécuter les tests unitaires de `qa-template`.
 2. Publier un SNAPSHOT identifié par commit.
 3. Déclencher `qa-test` sur ce commit exact.
 4. Exécuter Chrome et Firefox.

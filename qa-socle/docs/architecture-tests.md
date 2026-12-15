@@ -5,7 +5,7 @@ Il analyse les classes compilées sous le `groupId` du consommateur. Si les pack
 ont une autre racine, préciser `<qa.archunit.basePackage>org.monprojet</qa.archunit.basePackage>`
 dans les propriétés Maven. Une racine vide ou sans classe échoue.
 
-Pour une validation CI indépendante de la campagne navigateur, exécuter dans le consommateur
+Pour une validation indépendante de la campagne navigateur, exécuter dans le consommateur
 (sans profil de campagne) la commande suivante.
 
 ```sh
@@ -35,9 +35,15 @@ Dans une page existante, remplacer `new WebSync()` par `web` et `new WebSync(pro
 Le contrôle embarqué vérifie les appels aux constructeurs dans les sous-classes de
 `QaPageObject`. Il conserve les constructeurs publics utilisés pour tester la façade.
 
-Le test complémentaire `ConsumerArchitectureTest` de `qa-test` contrôle les dépendances
-des scénarios et des Steps métier de ce dépôt. Il distingue les tests qui mesurent la
-façade elle-même. Le JAR du socle ne présuppose aucune arborescence de packages métier.
+Deux règles supplémentaires sont propres à `ConsumerArchitectureTest` dans `qa-test`.
+
+1. Les classes des packages `pages` doivent dériver de `QaPageObject`.
+2. Les scénarios et les Steps métier ne peuvent dépendre directement de `WebSync`,
+   de `SyncTimeout` ou de `org.openqa.selenium..`, y compris `JavascriptExecutor`.
+   Les packages `pages`, `config`, `websync`, `architecture`, `support` et `demo` sont exclus
+   de cette deuxième règle pour permettre les contrôles techniques du socle.
+
+Ces deux règles locales ne sont pas livrées dans le JAR.
 
 ## Compatibilité des versions du socle
 
@@ -51,7 +57,7 @@ conservé hors de `target` pour survivre au nettoyage.
 Le profil `compatibilite-api` lance japicmp à la phase `verify` et bloque les ruptures
 binaires ou source sur la surface publique, y compris les ponts synthétiques générés
 par javac. Sans cette propriété, la comparaison est inactive. Dès la première release,
-la CI devra fournir le jar publié correspondant à la référence de compatibilité.
+utiliser le jar publié correspondant à la référence de compatibilité.
 
 **Essai en copie isolée avant publication.** La comparaison du jar avec lui-même
 réussit. Après suppression de `getTagName(By)` dans `AbstractSyncManager` dans cette

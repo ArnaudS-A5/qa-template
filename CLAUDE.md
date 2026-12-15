@@ -39,8 +39,8 @@ Les consommateurs déclarent `qa-parent` comme parent POM et ajoutent `qa-socle`
 Toute la base de code est sous `com.example.qa`, **un package par fonctionnalité** (`sync`, `page`, `data`, `secret`, `failure`, `reporting`, `log`) plus la racine, qui porte `QaToolkitException`. Il n'y a **plus** de séparation `api` / `internal` : la frontière est portée par les **modificateurs Java**, la façade et ses implémentations vivant dans le même package.
 
 - **`public`** — contrat consommé par les 17 projets (façades `WebSync`/`MobileSync` en `final` : pas de surcharge côté projet, un défaut se corrige dans le socle ; interfaces, factories, `Secret`, exceptions, `QaPageObject`). Gelé depuis 2026-06-24 (noms de packages réorganisés le 2026-10-17, avant la 1.0.0). Périmètre du garde-fou japicmp (étape 10).
-- **package-private** — implémentations et moteurs (`AbstractSyncManager`, `CyberArkApiClient`, `AlmApiClient`, `CsvFileReaderWriter`, `SoftAssertions`…). Le compilateur interdit au consommateur de les référencer. Libres de changer, *sauf* les méthodes publiques héritées par `WebSync`/`MobileSync` (exception explicitée dans D15).
-- **`public final`, par obligation ServiceLoader** — `TestFailureManager`, `RawDomCaptureListener`, `SoftAssertionExtension`, `LogbackConfigurator` : jamais référencés par le consommateur, leurs membres utilitaires sont package-private.
+- **package-private** — implémentations et moteurs (`AbstractSyncManager`, `CyberArkApiClient`, `ReportingMapping`, `CsvFileReaderWriter`, `SoftAssertions`…). Le compilateur interdit au consommateur de les référencer. Libres de changer, *sauf* les méthodes publiques héritées par `WebSync`/`MobileSync` (exception explicitée dans D15).
+- **`public final`, par obligation ServiceLoader** — `TestFailureManager`, `RawDomCaptureListener`, `ReportingListener`, `SoftAssertionExtension`, `LogbackConfigurator` : jamais référencés par le consommateur, leurs membres utilitaires sont package-private.
 - **`sealed`** — seulement `AbstractDataFileManager` (permits CSV et Excel) : hors module nommé, `sealed` exige que les sous-classes soient dans le même package.
 
 Ajouter un type : `public` seulement si le consommateur en a besoin, sinon package-private (et `final` si aucune extension n'est prévue).
@@ -55,15 +55,15 @@ Ajouter un type : `public` seulement si le consommateur en a besoin, sinon packa
 | `secret` | `SecretManager` (interface), `SecretManagers` (factory), `Secret`, `SecretException` | `CyberArkApiClient` | Via factory |
 | `failure` | *(aucun type d'usage)* | `TestFailureManager`, `RawDomCaptureListener` (`public final`, ServiceLoader) | **Auto** — ServiceLoader (présence du jar) |
 | soft-assert (package `sync`) | *(aucun type d'usage)* | `SoftAssertions` ; `SoftAssertionExtension` (`public final`, ServiceLoader) | **Auto** — ServiceLoader Jupiter + autodetection (Parent POM) |
-| `reporting` | `ReportingException` | `ReportingManager`, `AlmApiClient`, `TestExecutionReport`, `ExecutionStatus` | **Auto** — ServiceLoader |
+| `reporting` | `ReportingException` | `ReportingManager`, `ReportingMapping`, `TestExecutionReport`, `ExecutionStatus`, `ReportingListener` *(`public final`, ServiceLoader)* | **Auto** — ServiceLoader |
 | `log` | *(aucun type d'usage)* | `LogbackConfigurator` (`public final`, ServiceLoader) | **Auto** — ServiceLoader Logback |
 | racine `com.example.qa` | `QaToolkitException` (abstraite) | — | Levée via les sous-types de domaine |
 
 ### Activation native (ServiceLoader)
 
-Trois services sont auto-découverts par la simple présence du jar `qa-socle` — aucune annotation côté consommateur :
+Le jar `qa-socle` déclare les services suivants pour les tests.
 
-1. `META-INF/services/org.junit.platform.launcher.TestExecutionListener` → `failure.TestFailureManager` (écrit les artefacts `KO__` à l'échec)
+1. `META-INF/services/org.junit.platform.launcher.TestExecutionListener` → `failure.TestFailureManager` (écrit les artefacts `KO__` à l'échec) et `reporting.ReportingListener` ([publication automatique](qa-socle/docs/reporting.md) via un adaptateur optionnel).
 2. `META-INF/services/net.thucydides.model.steps.StepListener` → `failure.RawDomCaptureListener` (capture `driver.getPageSource()` à chaque `stepFailed`, mémorisé en `ThreadLocal`)
 3. `META-INF/services/org.junit.jupiter.api.extension.Extension` → `sync.SoftAssertionExtension` (draine le collecteur soft-assert en fin de test, marque le `TestOutcome` et fait échouer si nécessaire — D22-bis). Nécessite `junit.jupiter.extensions.autodetection.enabled=true`, posé dans la config Surefire du Parent POM (hérité).
 
@@ -98,7 +98,7 @@ Le délimiteur `__` (double) est volontaire : les champs contiennent des `_` sim
 
 Branches : `master` (stable, taguée aux releases) → `develop` (intégration) → `fix/*` ou `feature/*` (travail quotidien, PR vers `develop`). Les PR vers `main`/`master` sont des releases.
 
-Convention de commit : `<type>(<zone>): <résumé impératif court>` avec types `feat|fix|test|refactor|chore|docs|ci`.
+Convention de commit : `<type>(<zone>): <résumé impératif court>` avec types `feat|fix|test|refactor|chore|docs`.
 
 ## Statut du projet (2026-10-18)
 

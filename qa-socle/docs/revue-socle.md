@@ -29,12 +29,12 @@
 
 **Métier.** Le socle est une **librairie** (`qa-parent` + jar `qa-socle`) qui industrialise l'outillage
 QA transverse aux ~17 projets de tests : synchronisation web/mobile robuste aux SPA, lecture/écriture de
-données Excel/CSV, récupération de secrets masqués, remontée automatique des résultats dans ALM, et
+données Excel/CSV, récupération de secrets masqués, publication automatique des résultats et
 capture d'échec produisant des artefacts de diagnostic uniformes (`KO__…`). Il **compose** la stack
 (Selenium / Serenity / JUnit 5 / POI) plutôt que de la réécrire.
 
-**Opérationnel.** Le socle est **consommé comme dépendance Maven** ; les projets portent les tests et
-sont joués via **Jenkins** (autre équipe). Le public cible est une **équipe peu mature**, surtout en
+**Opérationnel.** Le socle est **consommé comme dépendance Maven** ; les projets portent les tests.
+Le public cible est une **équipe peu mature**, surtout en
 **maintenance/exécution de TNR** et occasionnellement en conception. Cela explique — et **justifie** —
 les choix « invisibles » du socle : activation native par ServiceLoader (rien à câbler), factories
 (pas de `new`), neutralité des contrats (l'outil sous-jacent n'apparaît jamais), masquage à la source,
@@ -63,7 +63,8 @@ qa-parent (pom, agrégateur, versioning centralisé, enforcer, wrapper 3.9.9)
     ├── secret      public           : SecretManager (interface), SecretManagers (factory), Secret, SecretException
     │               package-private  : CyberArkApiClient
     ├── reporting   public           : ReportingException
-    │               package-private  : ReportingManager (interface), AlmApiClient, TestExecutionReport, ExecutionStatus
+    │               public final     : ReportingListener (+ META-INF/services)
+    │               package-private  : ReportingManager (interface), ReportingMapping, TestExecutionReport, ExecutionStatus
     ├── failure     public final     : TestFailureManager, RawDomCaptureListener (+ META-INF/services ×2)
     └── log         public final     : LogbackConfigurator
 ```
@@ -74,9 +75,9 @@ qa-parent (pom, agrégateur, versioning centralisé, enforcer, wrapper 3.9.9)
 façade et implémentations ensemble — où la **visibilité Java** (`public` / package-private) porte la
 frontière que japicmp surveillera (étape 10) et que le **compilateur fait respecter dès maintenant** (le
 consommateur ne peut pas importer une implémentation). Les noms de packages indiquent sans ambiguïté la
-responsabilité. Le classement réel des **30 types** (25 à la revue initiale, +2 soft-assert le 2026-07-12,
-+2 `sync` — `SyncTimeout`/`SyncCondition` — le 2026-07-13, +1 `QaPageObject` le 2026-08-03) **correspond
-au tableau D15 à 100 %** (re-vérifié sur les class files le 2026-10-17).
+responsabilité. Lors du contrôle du 2026-10-17, le classement des **30 types** (25 à la revue initiale, +2 soft-assert le 2026-07-12,
++2 `sync` — `SyncTimeout`/`SyncCondition` — le 2026-07-13, +1 `QaPageObject` le 2026-08-03) **correspondait
+au tableau D15 à 100 %**. Le tableau ci-dessous intègre depuis le service JUnit de publication et la lecture du CSV.
 
 **Performance structurelle vs rigidité.** La structure est **plate et lisible** (un niveau par
 fonctionnalité sous `com.example.qa`), sans sur-ingénierie : pas de JPMS, pas de package `spi`, pas de
@@ -110,9 +111,10 @@ versionnés).
 | `Secret` | secret | `public final class`, champ `private final`, ctor `private`, `of()` | D12/MASK ✅ | **implémenté + testé** (format D12) |
 | `SecretException` | secret | `public final class extends QaToolkitException`, constructeurs package-private | D18 ✅ | **complet** |
 | `CyberArkApiClient` | secret | package-private `final class implements SecretManager` | D12/D14 ✅ | coquille |
-| `ReportingManager` | reporting | package-private `interface` (seam de swap) | D13/D15 ✅ | signé |
-| `AlmApiClient` | reporting | package-private `final class implements ReportingManager` | D13/D14 ✅ | coquille |
-| `TestExecutionReport` | reporting | package-private `final class`, champs `private final`, `of()` | D13 ✅ immuable extensible (renommé depuis `TestExecutionResult`, C3) | complet |
+| `ReportingManager` | reporting | package-private `interface` | D13/D15 ✅ | contrat de l'adaptateur |
+| `ReportingListener` | reporting | `public final class implements TestExecutionListener` | D13/D15 ✅ | service JUnit |
+| `ReportingMapping` | reporting | package-private `final class` | D13 ✅ | lecture du CSV |
+| `TestExecutionReport` | reporting | package-private `record`, `of()` | D13 ✅ immuable (renommé depuis `TestExecutionResult`, C3) | complet |
 | `ExecutionStatus` | reporting | package-private `enum` (IN_PROGRESS/PASSED/FAILED) | D13 ✅ | complet |
 | `ReportingException` | reporting | `public final class extends QaToolkitException`, constructeurs package-private | D18 ✅ | **complet** |
 | `TestFailureManager` | failure | `public final class implements TestExecutionListener` (ServiceLoader), constantes `static final` package-private | D5/D16 ✅ | **implémenté + testé** (artefacts `KO__`, masquage password du DOM) |
@@ -125,7 +127,7 @@ correct** — `abstract` réservé aux moteurs/templates ; `final` sur les class
 étendues (factories, valeurs, et depuis le 2026-10-17 les façades `sync` : pas de surcharge côté projet,
 D15) ; constructeurs `private` partout où une factory est le seul point d'entrée ; champs
 `private final` sur les valeurs immuables. Depuis la réorganisation du 2026-10-17 : **package-private** pour
-tout ce que le consommateur ne doit pas nommer (moteur, impls, collecteur soft-assert, domaine reporting),
+tout ce que le consommateur ne doit pas nommer (moteur, impls, collecteur soft-assert, contrat de publication),
 `final` sur les impls et les classes ServiceLoader, constructeurs des exceptions de domaine
 package-private, `sealed` sur `AbstractDataFileManager`, et **plus aucun membre `protected`** dans le moteur
 (`fluentWait` & co. sont package-private). C'est exactement ce que la doctrine impose.
@@ -160,10 +162,12 @@ package-private, `sealed` sur `AbstractDataFileManager`, et **plus aucun membre 
   structurellement** : un secret loggué passera toujours par `toString()`. Bon design.
 - `SecretManagers.get()` neutre, cache `CyberArkApiClient`. Le swap d'outil = 1 ligne interne. ✅
 
-### 4.4 REPORTING (entièrement caché — AUTO)
-- Tous les types d'usage sont package-private, **aucun type public** (hors `ReportingException`) : conforme à la décision « reporting AUTO »
-  (D13/D15). Le consommateur ne pose que `@WithTag` + config. `ReportingManager` reste le seam de swap.
-- `TestExecutionReport` immuable et **extensible** (champs ajoutables sans casser `publishEnd`). ✅
+### 4.4 REPORTING (publication automatique)
+- JUnit découvre `ReportingListener`. Les scénarios utilisent `@WithTag("caseReference:PROSPECT-01")`
+  ou un fichier de correspondance `test,target` sélectionné par `qa.reporting.mappingFile`.
+- Le contrat interne `ReportingManager` sépare les scénarios du gestionnaire de tests.
+  Sans adaptateur, aucune publication n'a lieu (D13/D15).
+- `TestExecutionReport` regroupe la référence métier et le statut final. ✅
 
 ### 4.5 FAILURE
 - `TestFailureManager implements TestExecutionListener` (SPI JUnit Platform), déclaré dans
@@ -204,9 +208,9 @@ package-private, `sealed` sur `AbstractDataFileManager`, et **plus aucun membre 
 
 | # | Point faible | Correction | Statut |
 |---|---|---|---|
-| W1 | `AlmApiClient` Javadoc dit ALM **« ~18.4 »** alors que D13/README ont acté **v24** | Aligner le Javadoc sur v24 | ✅ Terminé |
+| W1 | La documentation du client mentionnait une version différente de celle retenue dans D13 | Aligner les documents de référence | ✅ Terminé |
 | W2 | **README** liste `ReportingManager` en colonne **« api (public) »** alors qu'il est **internal** (D13/D15) | Corriger le tableau README (sinon induit l'équipe en erreur) | ✅ Terminé |
-| W3 | `AlmApiClient` Javadoc mode-fichier (« nom qualifié de la classe ») diverge de D13 (mapping **2 colonnes** test Serenity ↔ instance ALM) | Aligner sur D13 | ✅ Terminé |
+| W3 | La documentation du mode fichier donnait seulement la classe du test | Aligner la clé de méthode et la référence sur le format à deux colonnes de D13 | ✅ Terminé |
 | W4 | Répertoire **`api/reporting` vide** (vestige : tout reporting est internal) | Supprimer le dossier | ✅ Terminé |
 | W5 | `sfd.md` ligne 1 : coquille `tell#` en tête de titre | Nettoyer | ✅ Terminé |
 | W6 | Aucun **exemple `serenity.conf`/`serenity.properties`** fourni pour les consommateurs | Ajouter un fichier d'exemple commenté (aide à l'adoption, équipe peu mature) | ✅ Terminé |
@@ -223,7 +227,7 @@ package-private, `sealed` sur `AbstractDataFileManager`, et **plus aucun membre 
 | C2 | **Lecture du `TestOutcome` Serenity depuis le listener JUnit** : `StepEventBus` est lié au thread du test ; en parallèle / au mauvais instant, l'outcome peut être absent | 🔴 Make-or-break de tout le domaine FAILURE | ✅ Terminé |
 | C3 | ~~**Collision de nom `TestExecutionResult`** (JUnit vs socle, domaine `reporting`)~~ — ✅ **résolu** : type socle renommé `TestExecutionReport` (2026-06-25) | ✅ Levé | ✅ Terminé |
 | C4 | **Messages différenciés de synchro** (« mauvaise page » / « application instable ») = **contrat de fait** consommé par `qa-maintenance` (D9) | 🔴 Si écrits en texte libre, la classification d'échec casse silencieusement | ⬜ Ouvert |
-| C5 | **Second listener (reporting AUTO) à enregistrer dans le MÊME fichier services** | 🟠 Oubli ⇒ no-op silencieux (le piège que D16 voulait éviter) | ⬜ Ouvert |
+| C5 | **Second listener de publication enregistré dans le fichier de services existant** | ✅ Levé | ✅ Terminé |
 | C6 | **Scope Logback `runtime`→`compile` + règle ArchUnit = un duo indissociable** | 🟠 Basculer le scope sans le garde-fou expose le binding aux 17 projets | ⬜ Ouvert |
 
 > Les lignes **C7–C12** ci-dessous proviennent de la **revue externe du 2026-07-07** (détail en §6-bis).
@@ -232,7 +236,7 @@ package-private, `sealed` sur `AbstractDataFileManager`, et **plus aucun membre 
 |---|---|---|---|
 | C7 | **japicmp « élargi » (D15) à valider** : les méthodes héritées n'apparaissaient pas dans `WebSync.class` ; depuis que le moteur est package-private, javac y génère des méthodes de pont **synthétiques** que japicmp ignore par défaut → activer `includeSynthetic` et valider sur un retrait volontaire | 🔴 Casse silencieuse des 17 projets malgré le garde-fou | ⬜ Ouvert |
 | C8 | **Empilement de retries** : `fluentWait` maison × retries `WebElementFacade` (12) × waits implicites Serenity → timeout effectif multiplicatif ; + la boucle maison (`Supplier<T>`) ne tracke pas la **dernière exception ignorée** requise par les messages différenciés (C4) | 🟠 Tests qui « pendent » des minutes ; messages D3 impossibles à produire | ⬜ Ouvert |
-| C9 | **ALM : une session REST par `publishStart`/`publishEnd`** — l'auth ALM (LWSSO + QCSession) est coûteuse et throttlée ; 2 × N tests en parallèle ⇒ timeouts d'auth sur le reporting | 🟠 Reporting en échec sur des tests pourtant verts | ⬜ Ouvert |
+| C9 | **Coût de l’authentification** lors de deux publications par invocation en parallèle | 🟠 Risque de publications perdues malgré le succès des tests | ⬜ Ouvert |
 | C10 | **Ré-export `compile` massif** (POI/ooxml/compress partout) : surface CVE mutualisée + découpage `core`/`data` = breaking change **après** 1.0.0 ; alignement matrice **Serenity ↔ Selenium** à chaque bump | 🟠 À trancher AVANT la release, irréversible ensuite | ⬜ Ouvert |
 | C11 | **Thread de `executionFinished` = détail d'implémentation Jupiter** (validé empiriquement en 5.11, non contractuel JUnit Platform) | 🟡 À revalider à chaque bump `junit.jupiter.version` ; filet `latestTestOutcome()` à tester | ⬜ Ouvert |
 | C12 | **Héritage `qa-parent`** : `distributionManagement` transmis aux 17 consommateurs + collision possible avec un parent POM d'entreprise imposé | 🟡 À vérifier au contexte Artifactory réel (adoption) | ⬜ Ouvert |
@@ -265,8 +269,8 @@ a purgé l'outcome — surtout en **parallèle**. D16 marque déjà l'instant de
   domaine FAILURE** — tout le reste (nommage, masquage, 3 fichiers) s'appuie dessus.
 
 ### C3 — Collision `TestExecutionResult` ✅ RÉSOLU (2026-06-25)
-Le listener reporting (étape 8) sera lui-même un `TestExecutionListener`, dont le callback reçoit
-`org.junit.platform.engine.TestExecutionResult` **et** qui doit construire le type valeur du socle.
+`ReportingListener` implémente `TestExecutionListener`. Son callback reçoit
+`org.junit.platform.engine.TestExecutionResult` et construit le type valeur du socle.
 Deux types **homonymes** dans une même classe auraient forcé des noms pleinement qualifiés.
 - **Décidé & appliqué** : le type socle (interne, hors périmètre du gel) a été **renommé
   `TestExecutionResult` → `TestExecutionReport`** — la collision disparaît à la source. Aucun impact de
@@ -282,15 +286,12 @@ même titre que le format `KO__`.
   traiter comme un contrat de sortie versionné. Tout changement de libellé doit être conscient (il casse
   la classification en aval).
 
-### C5 — Enregistrer le second listener dans le même fichier services 🟠
-Le fichier `META-INF/services/org.junit.platform.launcher.TestExecutionListener` liste **une FQCN par
-ligne**. Le reporting AUTO ajoutera un second listener.
-- **Ne pas faire** : créer un nouveau fichier services (il écraserait / n'ajouterait pas) ou oublier
-  d'y déclarer la classe ⇒ **aucune remontée, aucune erreur** (exactement l'« annotation oubliée » que
-  D16 rejette).
-- **Faire** : **ajouter la ligne** dans le fichier existant. Et rappeler que le **rename de package à
-  l'adoption** (D17) doit mettre à jour ces FQCN — le refactor IDE le fait, mais à **vérifier** (le
-  fichier services est du texte, pas du code).
+### C5 — Deux listeners dans le même fichier de services ✅
+
+Le fichier `META-INF/services/org.junit.platform.launcher.TestExecutionListener`
+déclare `TestFailureManager` et `ReportingListener`, un nom qualifié par ligne.
+Lors d'un renommage de package (D17), vérifier que les deux noms sont à jour.
+Une déclaration manquante empêcherait silencieusement le chargement du service.
 
 ### C6 — Scope Logback compile + ArchUnit = un duo 🟠
 Pour que `LogbackConfigurator implements ch.qos.logback.classic.spi.Configurator` compile, `logback-classic`
@@ -356,13 +357,15 @@ plusieurs minutes.
   nativement via la cause du `TimeoutException`, la signature maison `Supplier<T>` **non** → la boucle doit
   la tracker explicitement.
 
-### C9 — ALM : coût des sessions par publication 🟠
-D13 impose le stateless par publication (chaque `publishStart`/`publishEnd` ouvre et ferme sa session).
-L'authentification ALM (LWSSO + QCSession) est coûteuse et sujette au throttling : à 2 publications ×
-N tests × exécution parallèle, risque de timeouts d'auth faisant échouer le *reporting* de tests verts.
-- **Faire** : promouvoir le **cache de token thread-safe** (simple note dans D19) en **exigence**, ou
-  basculer sur une **publication agrégée en fin de run** (un seul batch), quitte à sacrifier le statut
-  « In Progress » temps réel. À mesurer au pilote (étape 9) si le reporting y est branché.
+### C9 — Coût des sessions par publication 🟠
+
+Si l'adaptateur ouvre une session à chaque appel, une exécution parallèle de N
+tests peut entraîner 2 × N authentifications. Un gestionnaire de tests qui limite
+le débit risque alors de rejeter des publications, même pour des tests réussis.
+
+La revue suggérait de mesurer le coût au pilote et d'évaluer, si nécessaire,
+un cache de jetons sûr en parallèle ou une publication groupée en fin de campagne.
+Cette dernière option ferait perdre le suivi en temps réel du démarrage.
 
 ### C10 — Mono-jar : trancher avant 1.0.0, irréversible ensuite 🟠
 `qa-socle` réexporte Selenium, Serenity, POI (+ ooxml + compress), SLF4J/Logback et JUnit en `compile`
@@ -401,9 +404,8 @@ d'entreprise** imposé par la DSI (chaîne d'héritage unique en Maven).
    lot**.
 5. **DATA** : Excel/chiffré (fixture réelle tôt) + CSV + `getValue`.
 6. **SECRET/MASK** : `masked()`/`sha256Prefix()` + test « zéro clair » + garde-fou éventuel sur `value()`.
-7. **REPORTING AUTO** : second listener **ajouté au fichier services existant** (C5), résolution
-   `@WithTag` (1er tag, opt-out silencieux), auth mot de passe via `SecretManager` ; cache de token
-   thread-safe ou publication agrégée (C9).
+7. **REPORTING AUTO** — vérifier la déclaration du listener (C5), les deux modes de
+   correspondance et les performances de l'adaptateur sous charge (C9).
 8. Corriger en passant les **dérives doc** W1–W7.
 
 ---
@@ -452,7 +454,7 @@ d'entreprise** imposé par la DSI (chaîne d'héritage unique en Maven).
 | 8 | **SECRET/MASK** — `masked()` / `sha256Prefix()` du type `Secret` | ✅ + testé | Masquage **à la source**, format D12 figé | ⏳ revue finale |
 | 9 | **SECRET/MASK** — intégration dans `TestFailureManager` + test « zéro clair » + garde-fou `value()` | ✅ Terminé côté socle (2026-07-12) : `maskPasswordInputs` (champs `type=password` → étoiles, best-effort) + `PasswordMaskingTest` (8 cas). **Registre ThreadLocal écarté** (cf. D16 amendé). Restent : « zéro clair » bout-en-bout (pilote, D20) + garde-fou `value()` (ArchUnit, #6) | **Masquage à la source** : masquer avant écriture ; le DOM brut échappait à `Secret` → traité par le blanking password ; **résiduel** : secret reflété hors champ password (cf. `points-attention.md`) | ✓ (résiduel tracé) |
 | 10 | **`CyberArkApiClient`** + branchement `SecretManagers.get()` | ⬜ | WireMock (pas de serveur réel) ; secret jamais loggé | ⏳ revue finale |
-| 11 | **REPORTING AUTO** : listener (`@WithTag` → `publishStart`/`End`) + `AlmApiClient` + auth via `SecretManager` | ⬜ | **C5** : 2ᵉ listener à ajouter au **fichier services EXISTANT**, sinon no-op silencieux | ⏳ revue finale |
+| 11 | **REPORTING AUTO** — `ReportingListener` et adaptateur optionnel (D13) | ✅ Testé avec un adaptateur simulé | **C5** résolu, **C9** à mesurer au pilote | ⏳ revue finale |
 | 12 | Dérives doc **W1–W7** | ✅ Terminé | — | — |
 | 13 | **Étape 9** — validation pilote sur SNAPSHOT/RC + ajustements API | ⬜ | Rester SNAPSHOT/RC : ne pas figer ni brûler une release | ⏳ revue finale |
 | 14 | **Étape 10** — japicmp/revapi + **1.0.0** + doc consommateur + généralisation | ⬜ | Baseline japicmp = 1ʳᵉ release publiée (rien à comparer avant) | ⏳ revue finale |

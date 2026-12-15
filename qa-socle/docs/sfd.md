@@ -25,10 +25,10 @@ Le socle est une **librairie Java** (dépendance Maven `qa-socle`) **consommée 
 test** automatisés. Il n'est pas une application exécutable : il est intégré et piloté par les tests
 des projets consommateurs (Serenity BDD + JUnit 5, Page Object Model, **sans** Cucumber — D1/D2).
 
-**Dans le périmètre** : synchronisation web/mobile, données de test, secrets, masquage, reporting ALM,
+**Dans le périmètre** : synchronisation web/mobile, données de test, secrets, masquage, publication des résultats,
 capture d'échec, journalisation, gestion d'erreurs, configuration, gouvernance des versions.
 
-**Hors périmètre** : le pipeline CI Jenkins (géré par une autre équipe — D7), l'agent `qa-maintenance`
+**Hors périmètre** : l'agent `qa-maintenance`
 (consommateur des artefacts, spécifié à part — D9), les tests métier des projets consommateurs.
 
 ### 1.3 Acteurs
@@ -38,7 +38,6 @@ capture d'échec, journalisation, gestion d'erreurs, configuration, gouvernance 
 | **Auteur de test QA** | Écrit les PageObjects/tests ; hérite de `QaPageObject` ; utilise `WebSync`/`MobileSync`, `DataFiles`, `SecretManagers`/`SecretManager`. Le reporting est automatique : aucun type reporting à manipuler. |
 | **Projet consommateur** (×17) | Hérite du Parent POM, dépend du jar `qa-socle` ; fournit sa configuration (`serenity.conf`). |
 | **Agent `qa-maintenance`** | Consomme les artefacts d'échec `KO__…` pour la classification et l'auto-correction (D9). |
-| **CI / Jenkins** (autre équipe) | Exécute les builds, récupère les artefacts, joue la non-régression (D7). |
 | **Mainteneur du socle** | Publie les versions, fait évoluer l'API sous garde-fou de compatibilité. |
 
 ### 1.4 Documents de référence
@@ -81,7 +80,7 @@ vivent dans leur fonctionnalité).
 
 | Principe | Énoncé | Réf. |
 |---|---|---|
-| **Neutralité des contrats** | Aucun type spécifique à un fournisseur (CyberArk, ALM, Appium, POI) n'apparaît dans l'API publique. | D4, D12, D13 |
+| **Neutralité des contrats** | Aucun type spécifique à un fournisseur (CyberArk, Appium, POI) n'apparaît dans l'API publique. | D4, D12, D13 |
 | **No-leak** | Toute interaction passe par un `By` et renvoie une **valeur** ; aucun élément vivant exposé. | D3 |
 | **Masquage à la source** | Les valeurs sensibles se masquent d'elles-mêmes ; le clair n'est obtenu que par appel explicite. | D12, D16-bis |
 | **Erreurs unchecked** | Toute la hiérarchie d'exceptions est unchecked ; les exceptions tierces *checked* sont traduites à la frontière. | D18 |
@@ -164,8 +163,8 @@ dans le socle (D15).
 
 ### 3.2 Domaine DATA — Gestion des fichiers de données
 
-**Objectif** : lire/écrire des jeux de données de test (Excel, CSV) derrière un contrat neutre,
-permettant la bascule Excel↔CSV sans toucher au code de test.
+Les scénarios de test lisent et mettent à jour des JDD CSV préparés en amont.
+Les classeurs Excel répondent à des besoins distincts.
 **Composants** (package `data`) : `DataFileManager`, `DataFiles`, `DataFileException` (publics) ;
 `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` (package-private).
 **Réf.** : D5, D15, D18.
@@ -174,7 +173,7 @@ permettant la bascule Excel↔CSV sans toucher au code de test.
 |---|---|
 | **BF-DATA-01** | Le consommateur **doit** dépendre uniquement de l'interface `DataFileManager` ; les implémentations concrètes sont package-private (inaccessibles). |
 | **BF-DATA-02** | Le socle **doit** modéliser une ligne en `Map<String,String>` (clés = en-têtes de colonnes) et un jeu en `List<Map<String,String>>` **en préservant l'ordre des lignes**. |
-| **BF-DATA-03** | Le socle **doit** offrir : `readRows()` (source par défaut), `readRows(String source)` (feuille nommée), `getValue(int rowIndex, String column)` (accès ciblé), `writeRows(List…)` et `writeRows(String source, List…)`. |
+| **BF-DATA-03** | Accès par cellule avec `getValue(int rowIndex, String column)` et `setValue(int rowIndex, String column, String value)`. Les méthodes `readRows` et `writeRows` portent sur le tableau complet, avec ou sans nom de feuille. |
 | **BF-DATA-04** | `getValue` **doit** être 0-based (hors ligne d'en-têtes) et **ne jamais** renvoyer `null` (cellule vide → chaîne vide). |
 | **BF-DATA-05** | L'instanciation **doit** passer exclusivement par la factory `DataFiles` : `excel(Path)`, `excel(Path, String password)`, `csv(Path)`, `csv(Path, char delimiter)`. Aucun `new` direct sur une impl. |
 | **BF-DATA-06** | Le format **Excel** (Apache POI) **doit** gérer les classeurs `.xlsx`, y compris **chiffrés** (ouverts par mot de passe), et la notion de **feuille** comme « source nommée ». |
@@ -182,12 +181,13 @@ permettant la bascule Excel↔CSV sans toucher au code de test.
 | **BF-DATA-08** | Toute défaillance (fichier introuvable, colonne absente, format invalide, classeur chiffré illisible, index hors bornes) **doit** être levée en `DataFileException` **unchecked**, l'exception bas-niveau (POI/IO) conservée en `cause`. |
 | **BF-DATA-09** | Le modèle **doit** être directement consommable par `@ParameterizedTest`/`@MethodSource` (JUnit 5). |
 
-**Règles de gestion** : code commun (mapping, en-têtes, validation, accès ciblé) dans
-`AbstractDataFileManager` ; chaque format ne fournit que la lecture/écriture **brute**
-(`readRawRows`/`writeRawRows`). Les tests dépendent de l'interface, jamais de l'impl (D5).
+Le CSV est chargé une fois par instance. Un en-tête inconnu lève une exception indiquant
+la colonne et le fichier. Une écriture réussie est immédiatement lisible en mémoire et à
+la réouverture. Les itérations automatiques par ID sont différées. Voir le [guide](data.md).
 
-**Critères d'acceptation** (étape 8) : fixtures de fichiers (dont un `.xlsx` chiffré) ; un même test
-passe en basculant `DataFiles.excel(...)` ↔ `DataFiles.csv(...)` sans autre modification.
+**Critères d’acceptation** — lire un CSV fixe, enregistrer une référence, la relire dans un
+second scénario et vérifier que les autres valeurs sont conservées. Vérifier séparément
+les opérations sur classeur chiffré.
 
 ---
 
@@ -254,36 +254,31 @@ dans `ERROR.log`, `FAIL.log`, le dump HTML et la sortie console, y compris en ca
 
 ---
 
-### 3.5 Domaine REPORTING — Remontée des résultats dans ALM
+### 3.5 Domaine REPORTING — Publication automatique des résultats
 
-**Objectif** : publier l'avancement et le résultat des cas de test dans l'outil de gestion de tests
-(ALM OpenText/HP), **automatiquement** (reporting AUTO). **Composants** (package `reporting`, tous package-private sauf `ReportingException`) :
-`ReportingManager`, `TestExecutionReport`, `ExecutionStatus`, `AlmApiClient`. **Réf.** : D13, D15, D19.
+Le socle transmet l'avancement et le résultat des cas sélectionnés à un adaptateur
+optionnel. Les scénarios restent indépendants du gestionnaire de tests.
+Voir le [guide de publication](reporting.md) et les décisions D13, D15 et D19.
 
 | ID | Besoin fonctionnel |
 |---|---|
-| **BF-REP-01** | Le reporting **doit** être **AUTO** : un **listener interne** du socle (comme la capture d'échec) publie pour **chaque** test. Le consommateur **ne référence aucun type reporting** (tous package-private) — il pose `@WithTag("alm.testId:…")` + configure `qa.alm.*`. `ReportingManager` (interne) reste le **seam de swap** (ALM → autre = nouvelle impl). |
-| **BF-REP-02** | Le cycle **doit** comporter **deux appels par test, émis par le listener** : `publishStart(String almTestId)` en début (« In Progress ») et `publishEnd(TestExecutionReport)` en fin (statut final). Résolution `@WithTag` : **aucun** tag `alm.testId` → **non remonté** (opt-out silencieux) ; **plusieurs** → le **premier**. |
-| **BF-REP-03** | `TestExecutionReport` **doit** être un objet valeur neutre immuable (`almTestId` + `status`), **extensible** (durée, message d'erreur…) sans rompre la signature de `publishEnd`. |
-| **BF-REP-04** | `ExecutionStatus` **doit** énumérer `IN_PROGRESS`, `PASSED`, `FAILED`. |
-| **BF-REP-05** | La résolution de l'identifiant ALM **doit** être **interne** à `AlmApiClient` : le code de test ne manipule **jamais** de coordonnées ALM brutes. |
-| **BF-REP-06** | Le mapping test↔ALM **doit** offrir **deux modes alternatifs** (pilotés par config, jamais cumulés) : **mode annotation** (`@WithTag("alm.testId:1042")` lu par réflexion via `TestAnnotations`) et **mode fichier** (mapping externe **à deux colonnes** : adresse complète du test côté Serenity ↔ adresse complète de l'instance de test côté ALM ; une ligne = une correspondance, sans recompilation). |
-| **BF-REP-07** | Les **coordonnées ALM** **doivent** suivre deux profils config : **défaut** (domain/project/test plan/test set dans `serenity.conf`, test instance ID par test) et **tout fichier** (toutes coordonnées dans le fichier ; clés `qa.alm.*` ignorées). |
-| **BF-REP-08** | L'**authentification** **doit** lire le login via `qa.alm.login` (`serenity.conf`) et récupérer le **mot de passe via `SecretManager`** (CyberArk) — **jamais** en clair dans la config. |
-| **BF-REP-09** | La remontée **doit** être désactivable par `qa.reporting.enabled` (défaut `true`) sans toucher au code. |
-| **BF-REP-10** | Chaque appel **doit** être **stateless** : ouverture/fermeture de sa propre session ALM, aucune session partagée entre threads (sûreté en parallèle Serenity). |
-
-**Tranché** : reporting **AUTO** → **pas de factory**, types d'usage package-private (D13/D15) ; version ALM
-cible **24** (impl sur doc technique v24 — assez récente pour rester compatible v25/26) ; mode fichier =
-mapping à **2 colonnes** (adresse test Serenity ↔ adresse instance de test ALM).
-**⚠️ Reste à figer (étape 8, non bloquant)** : le **nom des colonnes** du fichier de mapping.
+| **BF-REP-01** | JUnit Platform doit charger automatiquement `ReportingListener`. Le consommateur n'a aucun appel à effectuer. Le listener doit publier seulement si `ServiceLoader` charge un unique adaptateur `ReportingManager`. |
+| **BF-REP-02** | Chaque invocation démarrée et associée à un cas doit déclencher `publishStart(String caseReference)`, puis `publishEnd(TestExecutionReport)`, même si le premier appel échoue. Un test ignoré avant démarrage ne doit produire aucun appel. |
+| **BF-REP-03** | `TestExecutionReport` doit être immuable et contenir `caseReference` et `status`. L'ajout de champs doit préserver la signature de `publishEnd`. |
+| **BF-REP-04** | `ExecutionStatus` doit définir `IN_PROGRESS`, `PASSED` et `FAILED`. Le début signale implicitement `IN_PROGRESS`. Le rapport final doit porter `PASSED` pour un succès et `FAILED` pour un échec ou un abandon après démarrage. |
+| **BF-REP-05** | Seul l'adaptateur doit traduire la référence métier pour son gestionnaire de tests. |
+| **BF-REP-06** | Par défaut, le listener doit retenir la première référence non vide de type `caseReference`, par exemple `@WithTag("caseReference:PROSPECT-01")`. Il doit chercher sur la méthode puis sur sa classe de déclaration et ignorer les tests sans référence. |
+| **BF-REP-07** | `qa.reporting.mappingFile` doit remplacer tous les tags par un CSV UTF-8 d'en-tête exact `test,target` associant la signature qualifiée de la méthode à sa référence. Une méthode absente est ignorée. Un fichier illisible ou invalide, un champ vide ou une clé dupliquée doit désactiver la publication pour tout le fichier. |
+| **BF-REP-08** | L'adaptateur doit gérer son authentification. Le listener doit préserver le verdict JUnit et journaliser le type des erreurs de publication sans exposer leur message. |
+| **BF-REP-09** | La remontée doit être désactivable par `qa.reporting.enabled` (défaut `true`) sans toucher au code. |
+| **BF-REP-10** | L'adaptateur doit supporter les appels parallèles. Le listener doit suivre chaque invocation séparément, y compris les invocations paramétrées d'une même méthode. |
 
 ---
 
 ### 3.6 Domaine FAIL — Capture d'échec et artefacts
 
 **Objectif** : produire automatiquement, pour **chaque test KO**, un jeu d'artefacts de diagnostic
-**uniforme sur les 17 projets**, consommé par l'agent `qa-maintenance` et la récupération CI.
+**uniforme sur les 17 projets**, consommé par l'agent `qa-maintenance`.
 **Composants** (package `failure`, `public final` car chargés par ServiceLoader) : `TestFailureManager`, `RawDomCaptureListener`. **Réf.** : D8, D16, D16-bis, D9.
 
 | ID | Besoin fonctionnel |
@@ -369,7 +364,7 @@ ayant un défaut. **Réf.** : D19, D16, D13.
 | **BF-CONF-01** | Le socle **ne doit créer aucune couche de config maison** : il lit ses clés via l'API de config Serenity (`EnvironmentSpecificConfiguration` / system properties), qui fusionne `serenity.conf` + `serenity.properties` + system props. |
 | **BF-CONF-02** | Toute clé propre au socle **doit** avoir une **valeur par défaut** : si le consommateur ne configure rien, le socle fonctionne. |
 | **BF-CONF-03** | Les clés **doivent** fonctionner indifféremment depuis `serenity.conf` **ou** `serenity.properties`, selon la précédence Serenity **vérifiée (4.2.22)** : **propriétés système `-D…` / env > `serenity.conf` > `serenity.properties`** (blocs `environments { <name> }` sélectionnés par la propriété `environment`). |
-| **BF-CONF-04** | Le registre des clés du socle comprend au moins : `qa.failure.artefacts.{enabled,outputDir,dumpHtml}`, `qa.reporting.enabled`, `qa.alm.*` + `qa.alm.login`, `qa.logger.level`, `qa.archunit.basePackage`, `qa.assertions.soft` (défaut `false`, D22). Le `{ENV}` du nommage `KO__` n'est pas une clé socle (lu de l'`environment` Serenity, D19). |
+| **BF-CONF-04** | Le registre des clés du socle comprend au moins : `qa.failure.artefacts.{enabled,outputDir,dumpHtml}`, `qa.reporting.enabled`, `qa.reporting.mappingFile` (facultatif), `qa.logger.level`, `qa.archunit.basePackage`, `qa.assertions.soft` (défaut `false`, D22). Le `{ENV}` du nommage `KO__` n'est pas une clé socle (lu de l'`environment` Serenity, D19). |
 
 ---
 
@@ -377,7 +372,7 @@ ayant un défaut. **Réf.** : D19, D16, D13.
 
 **Objectif** : un versioning **imposé par le socle, centralisé, reproductible et compatible Maven 4**.
 **Composants** : `qa-parent` (Parent POM), Maven Wrapper, `maven-enforcer-plugin`. **Réf.** : D6, D6-bis,
-D21, D7, roadmap étapes 2 et 10.
+D21, roadmap étapes 2 et 10.
 
 | ID | Besoin fonctionnel |
 |---|---|
@@ -390,8 +385,8 @@ D21, D7, roadmap étapes 2 et 10.
 | **BF-VER-07** | À partir de la 1ʳᵉ release, un **garde-fou de compatibilité** (japicmp/revapi) **doit** faire échouer le build sur breaking change non intentionnel, baseline = dernière version publiée (périmètre = types publics du socle ; surface héritée d'`AbstractSyncManager` incluse, cf. D15/C7). |
 | **BF-VER-08** | Un **mécanisme d'échappement** **doit** permettre de figer ponctuellement un projet (non-merge de la PR de bump / `git revert`). |
 | **BF-VER-09** | Un élément d'API retiré **doit** d'abord être marqué `@Deprecated` (+ remplacement en Javadoc) en version **mineure**, et **ne peut être supprimé qu'après ≥ 3 versions mineures** de coexistence (déprécié en `x.y` → retirable au plus tôt en `x.(y+3)`). Unique entorse bornée au SemVer strict. *(D21)* |
-| **BF-VER-10** | La publication d'une release **doit** être **déclenchée manuellement par le mainteneur**, **uniquement** sur **CI verte** (non-régression BF-VAL-05 passée). Pas de publication automatique sur tag/branche. *(D21)* |
-| **BF-VER-11** | La non-régression **doit** bloquer la release via un **gate Maven** : `deploy` n'est atteignable que si `verify` (tests + japicmp + ArchUnit) passe — gate **dans le build**, indépendant de l'outil d'intégration (D7). *(D21)* |
+| **BF-VER-10** | La publication d'une release **doit** être **déclenchée manuellement par le mainteneur**, après réussite des tests de non-régression (BF-VAL-05). *(D21)* |
+| **BF-VER-11** | Le build Maven **doit** atteindre `deploy` uniquement après réussite de `verify` (tests, ArchUnit et japicmp si `qa.baselineJar` est fourni). *(D21)* |
 
 ---
 
@@ -399,10 +394,9 @@ D21, D7, roadmap étapes 2 et 10.
 
 | ID | Exigence | Réf. |
 |---|---|---|
-| **ENF-01 — Thread-safety** | Aucun `static` mutable partagé (`static` ⇒ `final` + immuable/thread-safe/`ThreadLocal`) ; confinement du driver au thread courant ; chemins d'artefacts uniques. Portées par composant : `WebSync`/`MobileSync` par instance (driver du thread) ; `DataFileManager` par usage ; `SecretManager`/`ReportingManager` singleton stateless ; `TestFailureManager` sans état. | D19 |
+| **ENF-01 — Thread-safety** | Aucun `static` mutable partagé (`static` ⇒ `final` + immuable/thread-safe/`ThreadLocal`) ; confinement du driver au thread courant ; chemins d'artefacts uniques. Portées par composant : `WebSync`/`MobileSync` par instance (driver du thread) ; `DataFileManager` par usage ; `SecretManager` singleton stateless, un adaptateur facultatif par `ReportingListener` ; `TestFailureManager` sans état. | D19 |
 | **ENF-02 — Garde-fous ArchUnit** | Règles **ArchUnit** embarquées dans le jar `qa-socle`, imposées aux 17 consommateurs via Surefire `dependenciesToScan` + `qa.archunit.basePackage` (Parent POM) : (1) « pas de champ `static` non-`final` » ; (2) **pas de dépendance à `ch.qos.logback..` hors `com.example.qa.log`** (le consommateur passe par SLF4J, pas par le binding). | D19 (option α), D16-bis |
 | **ENF-03 — Neutralité de l'adoption** | Le base package `com.example.qa` et le `groupId` sont des **placeholders** personnalisés à l'adoption (1 refactor IDE + 2 `<groupId>`) ; les configs runtime (`"qa"`, `serenity.conf`) sont **package-agnostiques** et ne changent pas à l'adoption. | D17 |
-| **ENF-04 — Compatibilité CI** | Le socle et ses conventions restent compatibles avec la config Jenkins (autre équipe) ; en cas de divergence, compromis. | D7 |
 | **ENF-05 — Robustesse synchro** | Le polling `fluentWait` (~250 ms, timeout configurable) absorbe les exceptions transitoires sans faire échouer prématurément le test. | D3 |
 
 ---
@@ -412,10 +406,10 @@ D21, D7, roadmap étapes 2 et 10.
 | ID | Besoin | Réf. |
 |---|---|---|
 | **BF-VAL-01** | Le test principal **doit** être un **projet consommateur dédié** exerçant le socle contre un **site web bidon** (vrai navigateur : absences d'éléments, locators changés, timeouts → valide messages différenciés, artefacts `KO__`, masquage). | D20 |
-| **BF-VAL-02** | Les clients HTTP (`CyberArkApiClient`/`AlmApiClient`) **doivent** être testés via **WireMock** (pas de serveur réel). | D20 |
+| **BF-VAL-02** | Les clients HTTP (`CyberArkApiClient` et éventuels adaptateurs de publication HTTP) **doivent** être testés via **WireMock** (pas de serveur réel). | D20 |
 | **BF-VAL-03** | Les formats data (`Excel`/`CSV`) **doivent** être testés sur **fixtures** de fichiers (dont un `.xlsx` chiffré). | D20 |
 | **BF-VAL-04** | `TestFailureManager` **doit** être validé sur la production des 3 artefacts + masquage depuis un `TestOutcome` Serenity. | D20 |
-| **BF-VAL-05** | La **non-régression CI** = tests unitaires socle + projet consommateur dédié, exécutés contre **chaque version avant publication** (pas de dispositif isolé). | D20, D6 |
+| **BF-VAL-05** | Exécuter les tests unitaires du socle et ceux du projet consommateur dédié contre **chaque version avant publication**. | D20, D6 |
 
 ---
 
@@ -427,12 +421,12 @@ D21, D7, roadmap étapes 2 et 10.
 | DATA | BF-DATA-01…09 | `DataFileManager`, `DataFiles`, `Abstract…`, `Excel`/`Csv…` | D5 | 6 → 8 | ✅ figées |
 | SECRET | BF-SEC-01…06 | `SecretManager`, **`SecretManagers`** (factory), `CyberArkApiClient` | D12 | 6 → 8 | ✅ figées + factory |
 | MASK | BF-MASK-01…06 | `Secret` (+ `TestFailureManager`) | D12, D14, D16, D16-bis | 6/7 → 8 | ✅ signatures + format D12 + **masquage `Secret` et DOM (password) implémentés & testés** ; T18 sur Chromium, pilote à confirmer |
-| REPORTING | BF-REP-01…10 | `ReportingManager`, `TestExecutionReport`, `ExecutionStatus`, `AlmApiClient` (tous **package-private**) | D13 | 6 → 8 | ✅ figées + **AUTO** (types package-private, pas de factory) |
+| REPORTING | BF-REP-01…10 | `ReportingListener` (service JUnit), `ReportingManager`, `ReportingMapping`, `TestExecutionReport`, `ExecutionStatus` | D13 | 6 → 8 | ✅ publication automatique, adaptateur optionnel |
 | FAIL | BF-FAIL-01…08 | `TestFailureManager`, `RawDomCaptureListener` | D8, D16, D16-bis | 6 → 8 | ✅ hook + clés + contrat gravé ; **impl + tests faits** (DOM brut option A) |
 | LOG | BF-LOG-01…05 | `LogbackConfigurator` | D14, D16-bis, D17 | 6 → 8 | ✅ constantes + scope tranché (`compile` + ArchUnit) |
 | ERR | BF-ERR-01…07 | `QaToolkitException` (abstraite, racine) + 4 sous-types `final` (un par fonctionnalité) | D18 | 3 (✅) | ✅ figées (sans `throws`) ; reparties par fonctionnalité le 2026-10-17 |
 | CONF | BF-CONF-01…04 | (transverse, Serenity) | D19 | 4 (✅) → 8 | n/a |
-| VER | BF-VER-01…11 | `qa-parent`, Wrapper, Enforcer | D6, D6-bis, D21, D7 | 2 (✅) , 10 | 🟡 partiel |
+| VER | BF-VER-01…11 | `qa-parent`, Wrapper, Enforcer | D6, D6-bis, D21 | 2 (✅) , 10 | 🟡 partiel |
 | VAL | BF-VAL-01…05 | projet consommateur, WireMock, fixtures | D20 | 5 (✅) → 8/9 | n/a |
 
 ---
@@ -440,9 +434,8 @@ D21, D7, roadmap étapes 2 et 10.
 ## 7. Points ouverts consolidés (à clore avant gel / implémentation)
 
 1. ~~**Gouvernance versioning** (BF-VER) — N de dépréciation, critère de publication, gate de release.~~
-   **✅ Clos (D21)** : dépréciation **≥ 3 versions mineures** (BF-VER-09) ; publication **mainteneur
-   manuel sur CI verte** (BF-VER-10) ; **gate Maven `deploy` après `verify`** (BF-VER-11).
-2. ~~**Confirmations externes** — précédence config Serenity 4.2.22, version ALM (~18.4), format du
-   fichier de mapping ALM.~~ **✅ Clos** : précédence **vérifiée** (`-D…`/env > `serenity.conf` >
-   `serenity.properties`, BF-CONF-03) ; **ALM v24** ; mapping = **2 colonnes** Serenity↔ALM (D13).
-   Seul reliquat **non bloquant** : nom des colonnes du fichier (étape 8).
+   **✅ Clos (D21)** : dépréciation **≥ 3 versions mineures** (BF-VER-09) ; publication **manuelle par le mainteneur
+   après validation** (BF-VER-10) ; **gate Maven `deploy` après `verify`** (BF-VER-11).
+2. **✅ Clos** — Précédence vérifiée sur Serenity 4.2.22 (`-D…`/env > `serenity.conf` >
+   `serenity.properties`, BF-CONF-03). Le fichier de correspondance utilise les colonnes
+   `test,target` dans cet ordre (D13).

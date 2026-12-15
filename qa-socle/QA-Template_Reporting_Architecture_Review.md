@@ -3,7 +3,8 @@
 ## Domaine Reporting / Test Management
 
 Ce document consolide les remarques et points d'attention issus de la
-revue du domaine Reporting.
+revue du domaine Reporting. Les recommandations décrivent les pistes proposées
+à l'époque. Le [guide de publication](docs/reporting.md) décrit le contrat actuel.
 
 ## Constat
 
@@ -13,14 +14,14 @@ revue du domaine Reporting.
 
 ## Abstraction incomplète
 
-Le contrat expose encore des concepts ALM (`almTestId`,
-`@WithTag("alm.testId")`, etc.), ce qui empêche une véritable neutralité
-vis-à-vis d'autres outils.
+Lors de la revue, le nom du champ et le tag de sélection dépendaient
+du gestionnaire de tests. Changer d'outil aurait exigé de modifier
+les scénarios.
 
 ### Recommandations
 
 -   Neutraliser complètement le contrat.
--   Déplacer tout le mapping ALM dans `AlmApiClient`.
+-   Confier à l’adaptateur la traduction des références métier.
 -   Utiliser des identifiants métier neutres.
 -   Conserver `TestExecutionReport` comme modèle extensible.
 
@@ -34,7 +35,7 @@ Ne pas confondre : - Test - Exécution
 ## Compatibilité
 
 Le déclencheur doit rester JUnit Platform afin de fonctionner à
-l'identique : - IDE - Maven - Jenkins
+l'identique : - IDE - Maven
 
 ## Authentification
 
@@ -43,7 +44,7 @@ Recommandation : une session par JVM.
 Partager la session entre les threads d'une même JVM si le client est
 thread-safe.
 
-Ne jamais partager entre : - forks Maven - JVM - agents Jenkins -
+Ne jamais partager entre : - forks Maven - JVM -
 machines
 
 ## Distinction des niveaux
@@ -51,7 +52,6 @@ machines
 -   Thread
 -   Fork Maven
 -   JVM
--   Agent Jenkins
 -   Node Selenium
 
 Les nodes Selenium ne publient jamais les résultats.
@@ -73,14 +73,13 @@ Prévoir timeout, retry exponentiel, circuit breaker, journalisation et
 
 -   OFF
 -   LOCAL
--   CI
 
 ## Actions à réaliser
 
 -   Neutraliser l'abstraction.
--   Supprimer les références ALM du contrat.
+-   Retirer du contrat les noms propres au fournisseur.
 -   Introduire une référence d'exécution.
 -   Documenter officiellement la stratégie de session par JVM.
--   Documenter Thread / Fork / JVM / Jenkins / Selenium.
+-   Documenter Thread / Fork / JVM / Selenium.
 -   Prévoir la résilience réseau.
--   Ajouter les modes OFF / LOCAL / CI.
+-   Ajouter les modes OFF / LOCAL.

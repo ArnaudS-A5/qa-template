@@ -13,6 +13,18 @@
 > Il ne remplace ni `decisions.md` (le *pourquoi*) ni `points-attention.md` (le *registre des risques*) :
 > il dit **quoi faire, dans quel ordre, et où on en est**.
 
+## 2026-12-15 — Fichiers de données et publication (D5 et D13)
+
+- [x] Retirer la génération de lignes et le calcul des dates. Le CSV est chargé une fois
+  par gestionnaire. Vérifier les accès par colonne, le nom du fichier en cas d’erreur,
+  la persistance de `setValue` et la conservation des données après un échec d’écriture.
+- [x] Réserver le tag de publication à `caseReference`. Vérifier le choix méthode/classe,
+  le mode fichier et le rejet des deux anciens tags dans une copie isolée.
+- [x] Vérifier les 120 tests du socle. La comparaison japicmp avec `6ee98b4` signale
+  deux changements publics. La suppression du générateur affecte ses appelants. Les
+  implémentations externes de `DataFileManager` doivent implémenter `setValue`.
+- [ ] Reprendre séparément les itérations automatiques par ID après examen du projet modèle.
+
 ## 2026-12-15 — Retour aux emplacements de la sonde (C.7 et PA-12)
 
 - [x] Restaurer depuis `0b53047` le bloc de commentaires et le corps de `act()`, vérifiés
@@ -103,14 +115,14 @@ diagnostic. C'est l'exigence **C8 « une seule horloge »** qui n'est pas attein
 | D.8 | **Purger le `ThreadLocal` de capture DOM même non consommé** (PA-11). | 🟠 P1 | ✅ | Purge à l'**ouverture** de chaque test (3 surcharges `testStarted` + `testRetried`) — **pas** en fin de test : l'ordre `testFinished` (Serenity) / `executionFinished` (JUnit) n'est pas contractuel, purger là risquerait d'effacer le DOM avant écriture. Couvert par `RawDomCaptureLifecycleTest`. |
 | D.9 | **Validation d'entrées** (PA-13) : `parseDuration` (`NumberFormatException` brute), `null`, durées ≤ 0 → exception métier lisible. | 🟡 P2 | ✅ | 2026-12-14. FluentWaitPollingTest couvre formats invalides, dépassement, durée non positive, profil et sélecteur nuls. |
 | **BLOC E — Domaine DATA** | | | | |
-| E.10 | **Implémenter `DataFileManager`** : CSV `;` (`ID;nom;prenom;num_contrat;date_naissance;date_debut_contrat;sexe;ville`), tokens de date relatifs (`m+1`, `j+0`, `a-34`), **ID auto-incrémenté** si plusieurs lignes ; Excel POI (try-with-resources, chiffré, traduction en `DataFileException`). | 🟠 P1 | ✅ | 2026-12-14. DataFilesTest et DataFilesIntegrationTest, voir [données](data.md). |
+| E.10 | Consommer et mettre à jour des JDD CSV existants. | 🟠 P1 | ✅ | `CsvAccessTest` et `DataFilesIntegrationTest` vérifient la lecture et la persistance. Voir [données](data.md). Itérations automatiques hors de ce lot. |
 | **BLOC F — Hygiène & garde-fous** | | | | |
 | F.11 | **Réalignement documentaire** (statuts « squelette » périmés, roadmap, niveau de preuve réel) **+ ArchUnit** (garde-fous D19/α). | 🟡 P2 | ✅ | 2026-12-14. ArchitectureRulesTest et QaArchitectureTest, voir [règles](architecture-tests.md). |
 | F.12 | **`QaPageObject`** : classe de base fournissant `web` (MEDIUM) + `web(SyncTimeout)` aux PageObjects consommateurs. | 🟡 P2 | ✅ | Non prévu initialement. Supprime ~9 lignes de *boilerplate* par page, dont une **init paresseuse inutile** (`WebSync` ne capture aucun driver). Oubli **impossible en silence** : sans l'héritage, `web` n'existe pas → erreur de compilation (≠ piège D16). Validé au navigateur. **Élargit l'API publique** → périmètre japicmp. |
 | F.13 | **Réorganisation par fonctionnalité** + resserrement des modificateurs Java (D15 réécrite). | 🟠 P1 (avant 1.0.0) | ✅ | **2026-10-17**, branche `feature/package-by-feature` : 46 fichiers déplacés (`git mv`), implémentations package-private, `AbstractDataFileManager` `sealed`, exceptions réparties par fonctionnalité (racine abstraite, sous-types `final`), soft-assert fusionné dans `sync`, plus aucun membre `protected` dans le moteur. Build vert, **70 tests**. **À faire côté `qa-test`** : mettre à jour les imports. Résidu à arbitrer : **PA-18** (contournement du package-private). Façades `WebSync` / `MobileSync` rendues `final` (pas de surcharge côté projet). |
 | F.14 | **Actions JavaScript** `clickViaJS` / `typeViaJS` sur `WebSync` (D3 maj, BF-SYNC-17). | 🟡 P2 | ✅ | **2026-10-17.** Pour les composants dont l'action native est sans effet. Passent par `actRaw` (10 actions mutantes). Vérifiées dans Chrome sur une page jetable ; **reste à valider sur de vrais frameworks dans `qa-test`** (non modifié pour l'instant). |
 | **BLOC G — Backlog différé** | | | | |
-| G.12 | **CyberArk**, **reporting AUTO**, **Logback**, gestes **MobileSync**. | 🟡 P2 | 🔄 | 2026-12-14. Logback testé, CyberArk simulé par HTTP, mobile simulé et reporting par adaptateur de test. Reste la qualification réelle, ALM facultatif. |
+| G.12 | **CyberArk**, **reporting AUTO**, **Logback**, gestes **MobileSync**. | 🟡 P2 | 🔄 | 2026-12-14. Logback testé, CyberArk simulé par HTTP, mobile simulé et reporting par adaptateur de test. La qualification réelle reste à faire avec un adaptateur optionnel. |
 | **BLOC H — Clôture** | | | | |
 | H.13 | **Étapes 9-10** : pilote, **japicmp élargi** (C7 : activer `includeSynthetic` et **valider sur un retrait volontaire** d'une méthode du moteur ; repli : inclure explicitement `AbstractSyncManager`), release **1.0.0**. | 🟠 P1 avant release | 🔄 | Profil japicmp validé par retrait d’une méthode héritée le 2026-12-14. Pilote et release en attente. |
 
@@ -119,11 +131,11 @@ diagnostic. C'est l'exigence **C8 « une seule horloge »** qui n'est pas attein
 - [x] 111 tests du socle sur JDK 21, cible 17. `ImplicitWaitGuardTest` vérifie qu’un
   pilote sans `ConfigurableTimeouts` ne provoque aucune seconde exécution si l’opération échoue.
 - [x] `qa-test` sur Chromium 156, fixtures HTTP locales. 70 tests du groupe web hors
-  assertions souples sur la première itération. T7 rejoué dans la CI locale.
+  assertions souples sur la première itération. T7 rejoué en local.
 - [x] T17 et T82 échouent comme prévu. T82 produit 13 sous-étapes en échec, trois
   assertions réussies et 13 dumps. T18 contrôle le masquage dans les trois artefacts et le log.
-- [ ] Le réseau local ne résout pas les services internes. Rejouer le Jenkinsfile sur Grid
-  et vérifier les deux Quality Gates avant de qualifier le pilote. Aucun résultat distant présumé.
+- [ ] Le réseau local ne résout pas les services internes. Rejouer les tests sur Grid
+  avant de qualifier le pilote. Aucun résultat distant présumé.
 
 ## Ce que la campagne a mis au jour (2026-08-02)
 
@@ -193,12 +205,12 @@ Options écartées : **(b)** aucune prise Serenity exploitable (pas de clé de p
 paresseusement) ; **(c)** `WebSync.openUrl()` réintroduirait un mécanisme **opt-in** que D16 rejette.
 Enjeu résiduel chiffré : 300 s (défaut W3C) au lieu de 120 s, sur la **seule** première navigation.
 
-### D-3 — Fail-fast des coquilles vs reporting AUTO *(à ressortir au bloc G)*
+### D-3 — Publication automatique et erreurs d'adaptateur
 
-La règle « toute coquille lève » vaut pour `data`/`secret` (appelées via factory). Elle **ne peut pas**
-s'appliquer telle quelle au **reporting AUTO** : `publishStart`/`publishEnd` sont invoquées par un listener
-sur **chaque** test → lever **casserait tous les tests**. État correct visé : **inerte et gaté**
-(`qa.reporting.enabled`), pas `throw`.
+La règle « toute coquille lève » vaut pour `data`/`secret` (appelées via factory).
+Sans adaptateur ou avec `qa.reporting.enabled = false`, le listener ne publie
+aucun résultat. Pour les tests associés à un cas, il journalise les erreurs de
+`publishStart` et `publishEnd` sans modifier le verdict JUnit (D13).
 
 ## Règles de séquencement
 

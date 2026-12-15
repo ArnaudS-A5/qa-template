@@ -11,7 +11,7 @@ Sert de base au support de formation (PPT).
 | Niveau Git | Débutant (clone / commit / push ; peu de branches) |
 | Périmètre | Le socle (`qa-template`) **et** les ~17 projets de tests consommateurs |
 | Revue | Cible : PR obligatoire + 1 reviewer minimum |
-| Release | Pas encore de process formalisé (Jenkins géré par une autre équipe, publication Artifactory) |
+| Release | Publication sur Artifactory |
 | Branches actuelles | « le bordel » : `master` + `upgrade-v4` (nouveau master de fait, suite à l'upgrade Serenity 4) |
 | Conventions commit | Quasi inexistantes : trigramme du dev, parfois message vide après le trigramme |
 
@@ -24,7 +24,7 @@ arrêter le bazar des branches et donner une règle claire que tout le monde peu
 > **`master` stable + `develop` d'intégration + branches de travail courtes + PR obligatoire.**
 
 - **`master`** : référence stable, taguée aux releases. Personne ne pousse dessus directement.
-- **`develop`** : branche d'intégration continue, créée depuis `master`. C'est la cible de toutes les PR
+- **`develop`** : branche d'intégration, créée depuis `master`. C'est la cible de toutes les PR
   de travail.
 - **Branches de travail** : chaque membre crée une branche par action en cours, nommée d'après
   l'action réalisée (`fix/*` la plupart du temps, sinon `feature/*`, etc.), puis ouvre une **PR vers
@@ -57,7 +57,7 @@ Avant d'imposer le flow, on assainit la situation `master` / `upgrade-v4` :
 | Branche | Rôle | Source | Cible merge | Durée de vie |
 | --- | --- | --- | --- | --- |
 | `master` | Référence stable, taguée aux releases | — | — | permanente |
-| `develop` | Intégration continue de l'équipe | `master` | `master` (release, via PR) | permanente |
+| `develop` | Intégration des changements de l'équipe | `master` | `master` (release, via PR) | permanente |
 | `fix/*` | Correctif (locator, bug) — cas le plus fréquent | `develop` | `develop` (via PR) | courte (heures/jours) |
 | `feature/*` | Nouveau test / évolution / refacto | `develop` | `develop` (via PR) | courte (jours) |
 
@@ -103,7 +103,7 @@ fix(souscription): corrige le locator obsolète de la garantie chien
 QA-1234
 ```
 
-- Types autorisés : `feat`, `fix`, `test`, `refactor`, `chore`, `docs`, `ci`.
+- Types autorisés : `feat`, `fix`, `test`, `refactor`, `chore`, `docs`.
 - **Règle minimale non négociable** : un message non vide qui décrit *quoi* et *pourquoi*. Le trigramme
   seul ne suffit plus.
 - Format complet « Conventional Commits » = cible idéale, mais on tolère la forme simple ci-dessus le
@@ -116,7 +116,6 @@ QA-1234
 - ❌ Interdire le push direct sur `master` **et** `develop`.
 - ✅ Exiger une **PR** pour tout merge vers `master` ou `develop`.
 - ✅ Exiger **1 reviewer** minimum (approbation) avant merge.
-- ✅ Exiger que le **build CI passe** (quand le hook Jenkins est branché).
 - ✅ Supprimer la branche source après merge (garde le dépôt propre — ne s'applique qu'aux branches
   de travail, jamais à `develop`).
 

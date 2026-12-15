@@ -25,7 +25,6 @@ import java.util.List;
  */
 final class ExcelFileReaderWriter extends AbstractDataFileManager {
 
-	private final Path file;
 	private final String password;
 
 	ExcelFileReaderWriter(Path file) {
@@ -33,7 +32,7 @@ final class ExcelFileReaderWriter extends AbstractDataFileManager {
 	}
 
 	ExcelFileReaderWriter(Path file, String password) {
-		this.file = file;
+		super(file);
 		this.password = password;
 	}
 
@@ -45,6 +44,12 @@ final class ExcelFileReaderWriter extends AbstractDataFileManager {
 
 	@Override
 	protected List<List<String>> readRawRows(String source) {
+		List<List<String>> rows = readSheet(source);
+		validateTable(rows);
+		return rows;
+	}
+
+	private List<List<String>> readSheet(String source) {
 		try (var book = open()) {
 			var sheet = source == null ? book.getSheetAt(0) : book.getSheet(source);
 			if (sheet == null) throw new IOException("Feuille inconnue : " + source);
@@ -86,6 +91,22 @@ final class ExcelFileReaderWriter extends AbstractDataFileManager {
 					row.createCell(j).setCellValue(values.get(j));
 				}
 			}
+			Files.write(file, serialize(book));
+		} catch (Exception e) {
+			throw new DataFileException("Écriture Excel impossible : " + file, e);
+		}
+	}
+
+	@Override
+	protected void writeCell(int row, int column, String value) {
+		// Conserver les autres cellules (types, formules et styles) et les autres feuilles.
+		try (var book = open()) {
+			var sheet = book.getSheetAt(0);
+			var target = sheet.getRow(row);
+			if (target == null) target = sheet.createRow(row);
+			var cell = target.getCell(column, org.apache.poi.ss.usermodel.Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+			cell.setBlank();
+			cell.setCellValue(value);
 			Files.write(file, serialize(book));
 		} catch (Exception e) {
 			throw new DataFileException("Écriture Excel impossible : " + file, e);

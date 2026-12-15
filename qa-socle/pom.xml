@@ -99,7 +99,7 @@
         </plugins>
     </build>
 
-    <!-- Avant la première release, la CI fournit le jar de référence explicitement. -->
+    <!-- Fournir le chemin du jar de référence avec -Dqa.baselineJar pour activer la comparaison. -->
     <profiles>
         <profile>
             <id>compatibilite-api</id>

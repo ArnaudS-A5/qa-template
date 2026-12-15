@@ -48,6 +48,8 @@ class DataFilesTest {
 		data.writeRows("Comptes", List.of(Map.of("id", "001")));
 		data.writeRows(List.of(Map.of("nom", "Dupont")));
 		assertEquals("Dupont", data.getValue(0, "nom"));
+		data.setValue(0, "nom", "Bernard");
+		assertEquals("Bernard", DataFiles.excel(file, "test-fixture").getValue(0, "nom"));
 		assertEquals("001", data.readRows("Comptes").get(0).get("id"));
 		assertThrows(DataFileException.class, () -> data.readRows("Inconnue"));
 		assertNotNull(assertThrows(DataFileException.class, DataFiles.excel(file)::readRows).getCause());

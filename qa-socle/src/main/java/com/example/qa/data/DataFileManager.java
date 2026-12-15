@@ -4,16 +4,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Contrat <b>neutre</b> de lecture/écriture de jeux de données de test (Excel ou CSV).
+ * Contrat <b>neutre</b> de lecture/écriture de fichiers tabulaires.
  *
  * <p>Le consommateur ne dépend que de cette interface : les implémentations
  * concrètes ({@code ExcelFileReaderWriter} / {@code CsvFileReaderWriter}) sont <b>package-private</b> (D15) et
  * obtenues via la factory publique {@link DataFiles}, jamais par {@code new} direct. On peut ainsi
- * basculer Excel ↔ CSV sans toucher au code de test (D5).
+ * lire les JDD CSV et manipuler séparément des classeurs Excel (D5).
  *
  * <p><b>Modèle de données</b> : une ligne = une {@code Map<String,String>} dont les <b>clés sont les
  * en-têtes de colonnes</b> ; un jeu = {@code List<Map<String,String>>} (l'ordre des lignes est
- * préservé). Adapté à {@code @ParameterizedTest} / {@code @MethodSource} de JUnit 5.
+ * préservé). En CSV, la première lecture charge le fichier pour cette instance. Les lignes
+ * remises à l’appelant sont des copies. Ouvrir une nouvelle instance pour relire un fichier modifié ailleurs.
  *
  * <p><b>Erreurs</b> : toute défaillance (fichier introuvable, colonne attendue absente, format
  * invalide, classeur chiffré illisible...) est levée en {@link DataFileException} <b>unchecked</b>
@@ -51,8 +52,19 @@ public interface DataFileManager {
 	String getValue(int rowIndex, String column);
 
 	/**
+	 * Enregistre la valeur d’une cellule existante de la source par défaut. Les lectures
+	 * suivantes sur cette instance voient la valeur dès le retour de la méthode.
+	 *
+	 * @param rowIndex index de la ligne de données, à partir de zéro, hors en-têtes
+	 * @param column nom exact de la colonne
+	 * @param value valeur littérale (chaîne vide pour vider la cellule)
+	 * @throws DataFileException en cas de valeur nulle, d’index ou d’en-tête inconnu, ou d’échec d’écriture
+	 */
+	void setValue(int rowIndex, String column, String value);
+
+	/**
 	 * Écrit (ou réécrit) un jeu de lignes dans la source par défaut. Les en-têtes sont déduits des clés
-	 * des {@code Map} (union ordonnée). Sert à exporter des résultats ou des jeux générés.
+	 * des {@code Map} (union ordonnée). Sert à exporter des résultats.
 	 *
 	 * @param rows les lignes à écrire (clé = en-tête de colonne)
 	 * @throws DataFileException en cas d'échec d'écriture

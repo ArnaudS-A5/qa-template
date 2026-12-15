@@ -2,7 +2,7 @@
 
 Socle d'outils QA custom pour la stack **Selenium Java / Serenity BDD / JUnit 5 / Maven**,
 consommé **comme dépendance Maven** par les ~17 projets de tests de l'équipe
-(Git/Bitbucket, Artifactory JFrog, CI Jenkins gérée par une autre équipe).
+(Git/Bitbucket, Artifactory JFrog).
 
 ## Développer un scénario
 
@@ -53,7 +53,6 @@ Les journaux de mutation de `qa.sync` en DEBUG omettent les valeurs saisies.
 pom.xml         # Parent POM (qa-parent) : centralise versions (dépendances + plugins), agrégateur
 qa-socle/       # La librairie socle (jar) : un package par fonctionnalité (sync, data, secret, failure...)
   └── docs/     # Décisions d'architecture, feuille de route, gouvernance Git
-.github/        # CI suivie ponctuellement ; configs assistants locales ignorées/externalisées
 ```
 
 ## Build
@@ -87,7 +86,6 @@ personnaliser **au clone**, avant tout gel d'API ou release. Trois gestes, une f
 | Tests | **JUnit 5**, exécution + debug **locale via Maven** prioritaire |
 | Architecture consommateurs | **Page Object Model** (PageObjects + Steps) |
 | Build / dépôt | **Maven**, **Git/Bitbucket**, **Artifactory JFrog** (`settings.xml`) |
-| CI | **Jenkins** (cible) — géré par une **autre équipe** (collaboration) |
 | Exécution | Local (WebDriver direct) prioritaire ; **Selenium Grid/Selenoid** dispo ; **BrowserStack** en attente de licences |
 | Versioning | **Parent POM + version épinglée explicite** (une ligne à bumper par projet) — décision **D6-bis** (amende D6 : abandon de `RELEASE`, supprimé en Maven 4) |
 | Mobile | **Appium** anticipé (à venir) |
@@ -110,12 +108,12 @@ délégation à l'opération native Selenium/Serenity quand l'élément est rée
 |---|---|---|---|
 | `sync` | `WebSync`, `MobileSync`, `SwipeDirection`, `SyncTimeout`, `SyncException` | `AbstractSyncManager`, `SyncCondition` | synchronisation robuste (`fluentWait`, profils de timeout, diagnostic actif) — **web implémenté et validé au navigateur** |
 | `page` | `QaPageObject` | *(aucun)* | classe de base des Page Objects consommateurs : expose `web` (profil `MEDIUM`) et `web(SyncTimeout)` — **héritage**, aucune déclaration à écrire |
-| `data` | `DataFileManager`, `DataFiles` (factory), `DataFileException` | `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` | données de test Excel/CSV (lecture + écriture) |
+| `data` | `DataFileManager`, `DataFiles` (factory), `DataFileException` | `AbstractDataFileManager` (`sealed`), `ExcelFileReaderWriter`, `CsvFileReaderWriter` | [JDD CSV](qa-socle/docs/data.md) et autres fichiers Excel (lecture et écriture) |
 | `log` | *(aucun type d'usage — log d'action via SLF4J natif)* | `LogbackConfigurator` *(`public final` car chargé par ServiceLoader ; configuration par défaut — D16-bis)* | default Logback (namespace `"qa"`, clé `qa.logger.level`) imposé par la présence du jar, surchargeable ; **pas de façade maison** |
 | `failure` | *(aucun type d'usage — activation native par présence du jar)* | `TestFailureManager`, `RawDomCaptureListener` *(`public final`, ServiceLoader)* | artefacts d'échec (`ERROR.log`/`FAIL.log` + dump du **DOM brut**, champs password masqués) — **implémenté** |
 | soft-assert *(package `sync`)* | *(aucun type d'usage — extension Jupiter auto-détectée, D22-bis)* | `SoftAssertions` ; `SoftAssertionExtension` *(`public final`, ServiceLoader)* | soft-assert (clé `qa.assertions.soft`) : collecte les échecs en mode soft, échec agrégé en fin de test — **infrastructure implémentée** |
 | `secret` | `SecretManager`, `SecretManagers` (factory), `Secret`, `SecretException` | `CyberArkApiClient` | récupération de secrets au runtime (`CyberArkApiClient`) + valeur sensible `Secret` **au masquage implémenté** (D12) |
-| `reporting` | `ReportingException` *(aucun type d'usage — reporting AUTO, D13)* | `ReportingManager`, `AlmApiClient`, `TestExecutionReport`, `ExecutionStatus` | publication automatique via un adaptateur optionnel (D13) |
+| `reporting` | `ReportingException` *(aucun type d'usage — reporting AUTO, D13)* | `ReportingManager`, `ReportingMapping`, `TestExecutionReport`, `ExecutionStatus`, `ReportingListener` *(`public final`, ServiceLoader)* | publication automatique via un adaptateur optionnel (D13) |
 | racine | `QaToolkitException` *(abstraite)* | — | hiérarchie d'erreurs **unchecked** (D18) : le consommateur **attrape** les exceptions du socle, seul le socle les lève ; traduit les exceptions tierces en conservant la `cause` |
 
 Les implémentations ne sont exposées que par des points d'entrée publics quand c'est nécessaire :
@@ -142,13 +140,12 @@ KO__{ENV}__{NomDuTest}__{yyyy-MM-dd_HH-mm-ss}/
 ```
 
 - **Contrat de sortie versionné** : ce format (nom de dossier + fichiers) est figé ; le modifier est un
-  **breaking change** (SemVer), au même titre que l'API publique — `qa-maintenance` et la collecte CI en dépendent.
+  **breaking change** (SemVer), au même titre que l'API publique — `qa-maintenance` en dépend.
 - **Délimiteur `__`** (double) entre les champs du dossier : volontaire, car les champs peuvent contenir
   des `_` (noms de méthodes de test, timestamp `…_HH-mm-ss`) → un simple `_` rendrait le re-découpage ambigu.
 - `ENV` en CAPITALES (ex. `RECETTE`, `INTEG`) ; les noms de fichiers ne répètent **pas** `ENV`/timestamp
   (déjà portés par le dossier).
 - `NomDuTest` dans le nom du dossier garantit l'unicité en exécution parallèle (un dossier par test KO).
-- Fonctionne en parallèle (local) et en CI (artefacts téléchargeables et traitables localement).
 - Ces dossiers sont la matière première de l'agent de maintenance (`qa-maintenance`).
 
 ## Documentation
@@ -165,4 +162,4 @@ KO__{ENV}__{NomDuTest}__{yyyy-MM-dd_HH-mm-ss}/
 
 Les configurations assistants/agents ne font pas partie du livrable `qa-socle` : elles sont ignorées
 par défaut et destinées à être externalisées. Le dépôt ne doit documenter ici que les éléments suivis
-qui participent réellement au build ou à la CI du socle.
+qui participent réellement au build du socle.

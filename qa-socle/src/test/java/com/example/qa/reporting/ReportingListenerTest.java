@@ -23,11 +23,14 @@ import org.junit.platform.launcher.TestIdentifier;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReportingListenerTest {
-    @WithTags({@WithTag("other:skip"), @WithTag("alm.testId:1042"), @WithTag("alm.testId:1043")})
-    void legacy() {}
+    @WithTags({@WithTag("other:skip"), @WithTag("caseReference:1042"), @WithTag("caseReference:1043")})
+    void multipleReferences() {}
 
-    @WithTag("testId:ABC")
+    @WithTag(type = "caseReference", name = "ABC")
     void neutral() {}
+
+    @WithTag("other:1042")
+    void unrelated() {}
 
     void untagged() {}
 
@@ -70,7 +73,7 @@ class ReportingListenerTest {
             public void publishStart(String id) { events.add(id); }
 
             @Override
-            public void publishEnd(TestExecutionReport result) { events.add(result.almTestId()); }
+            public void publishEnd(TestExecutionReport result) { events.add(result.caseReference()); }
         }), ReportingMapping.fromFile(csv));
         var test = test("untagged");
         listener.executionStarted(test("neutral"));
@@ -106,12 +109,12 @@ class ReportingListenerTest {
 
             @Override
             public void publishEnd(TestExecutionReport result) {
-                events.add(result.almTestId() + "-" + result.status());
+                events.add(result.caseReference() + "-" + result.status());
             }
         }));
-        var first = test("legacy");
+        var first = test("multipleReferences");
         var second = test("neutral");
-        var ignored = test("untagged");
+        var ignored = test("unrelated");
         listener.executionStarted(first);
         listener.executionStarted(ignored);
         listener.executionStarted(second);

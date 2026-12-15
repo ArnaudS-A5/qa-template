@@ -249,7 +249,11 @@ Vue) : à faire dans `qa-test`, qui n'est pas modifié pour l'instant.
 
 ## D5 — Gestion des fichiers de données : interface + abstract
 
-- `interface DataFileManager` (contrat : `readRows`, `writeRows`, `getValue`).
+- `interface DataFileManager` (contrat : `readRows`, `writeRows`, `getValue`, `setValue`).
+- Les scénarios consomment des JDD CSV préparés en amont. Le socle conserve les valeurs
+  littérales, charge le CSV une fois par instance et enregistre chaque modification de cellule
+  dans le fichier puis en mémoire. Un seul écrivain à la fois. Excel reste disponible pour
+  les autres fichiers. L’itération par ID est différée. Voir [le guide](data.md).
 - `AbstractDataFileManager implements DataFileManager` (code commun : validation des colonnes,
   mapping en `List<Map<String, String>>`, gestion des en-têtes).
 - `ExcelFileReaderWriter` (Apache POI) et `CsvFileReaderWriter` (texte) en héritent. Depuis la
@@ -258,7 +262,7 @@ Vue) : à faire dans `qa-test`, qui n'est pas modifié pour l'instant.
   instancie.
   Suffixe `ReaderWriter` : le contrat couvre lecture **et** écriture, le nom l'assume
   (un simple `Reader` qui écrit serait trompeur).
-- Les tests dépendent de l'**interface**, pas de l'implémentation → bascule Excel↔CSV sans toucher au code.
+- Les consommateurs dépendent de l’interface et utilisent la fabrique correspondant au format.
 
 ### Règle de décision interface / abstract / classe
 
@@ -284,14 +288,9 @@ Vue) : à faire dans `qa-test`, qui n'est pas modifié pour l'instant.
   initial de ne modifier aucun projet lors d'une montée de version.
 - Garde-fous qui étaient **obligatoires** dans ce scénario pour compenser la non-reproductibilité du `RELEASE` :
   - **SemVer strict** : jamais de breaking change en mineur/patch.
-  - **CI de non-régression** du socle **avant** toute publication de release.
+  - **Tests de non-régression** du socle **avant** toute publication de release.
   - **Mécanisme d'échappement** : possibilité de figer ponctuellement un projet sur une version précise en cas d'incident.
 - Alternative documentée (non retenue) : **BOM** (1 ligne à bumper par projet) — plus reproductible mais ne supprime pas totalement les modifications.
-
-## D7 — CI Jenkins gérée par une autre équipe
-
-Jenkins est la cible mais piloté par une autre équipe. Pas de skill de pipeline Jenkins dédiée.
-Le socle et les conventions doivent rester **compatibles** avec leur configuration ; en cas de divergence, on cherche un compromis.
 
 ## D8 — Convention de nommage des résultats
 
@@ -302,14 +301,14 @@ step en erreur**. Aucun artefact pour un test OK.
 
 **Gravé comme contrat de sortie versionné (étape 6)** : modifier ce format (nom de dossier ou des
 fichiers) est un **breaking change** SemVer, traité comme l'API publique vis-à-vis du garde-fou (D16,
-étape 10) — `qa-maintenance` (D9) et la collecte CI en dépendent. Précisions actées :
+étape 10) — `qa-maintenance` (D9) en dépend. Précisions actées :
 - **Noms de fichiers simplifiés** : `ERROR.log` / `FAIL.log` (sans répéter `ENV`/timestamp, déjà portés
   par le dossier) ; chaque HTML porte le nom de sa step en erreur. Deux steps de même nom donnent
   `{step}.html`, `{step}-2.html`, `{step}-3.html`…
 - **Un dump par step en erreur** (2026-10-18, au lieu d'un seul) : en mode soft, chaque vérification en
   échec est une step du rapport (D22-bis) et doit avoir son DOM. En mode dur, une seule step échoue : un
-  seul fichier, nommé comme avant. Avant la 1.0.0, sans coût SemVer ; `qa-maintenance` et la collecte CI
-  doivent attendre plusieurs fichiers HTML.
+  seul fichier, nommé comme avant. Avant la 1.0.0, sans coût SemVer ; `qa-maintenance` doit
+  prendre en charge plusieurs fichiers HTML.
 - **Délimiteur `__`** (double) entre les champs du dossier : volontaire — les champs contiennent des `_`
   (noms de méthodes de test ; timestamp `yyyy-MM-dd_HH-mm-ss`), un simple `_` rendrait le parsing ambigu.
 - **Répertoire** réglable par `qa.failure.artefacts.outputDir` (cf. D16) ; défaut `target/qa-results`
@@ -370,7 +369,7 @@ Le Git flow est documenté en Markdown pour être consommable par l'agent.
     `CsvFileReaderWriter` ; interface `SecretManager` → impl `CyberArkApiClient`. On évite
     `XxxManager` → `YyyManager` redondant.
   - **Suffixe `ApiClient` (pas `Client` seul)** pour les consommateurs d'API distantes
-    (`CyberArkApiClient`, `AlmApiClient`) : « Client » seul peut s'entendre comme le côté client
+    (par exemple `CyberArkApiClient`) : « Client » seul peut s'entendre comme le côté client
     de l'application (UI) ; `ApiClient` dit exactement ce que fait la classe — consommer l'API
     de l'outil. Précédents : `ApiClient` est le nom standard des classes générées par
     OpenAPI/Swagger, convention répandue côté Java.
@@ -412,96 +411,60 @@ que le contrat de sortie `KO__`, cf. D16) :
   de toute façon par le préfixe SHA-256, jamais par les caractères visibles. Masquage **implémenté à
   l'étape 7**.
 
-## D13 — Remontée des résultats dans ALM (à venir)
+## D13 — Publication automatique des résultats
 
-- **Interface neutre** (même principe que D12) : `interface ReportingManager` — contrat de remontée
-  des résultats vers un outil de gestion de tests, seule dépendance des appelants.
-- `AlmApiClient implements ReportingManager` — implémentation concrète qui pousse les résultats
-  dans **ALM (OpenText/HP ALM)** via son **API REST**. Changer d'outil de reporting = nouvelle
-  impl, zéro changement chez les appelants.
-- **Ne pas réinventer les annotations** : réutiliser les métadonnées **Serenity** existantes pour porter
-  le mapping cas de test ↔ ALM, en priorité **`@WithTag`** (ex. `@WithTag("alm.testId:1042")`),
-  lues par réflexion (`TestAnnotations`). `@Title` complète si besoin.
-- Version ALM cible : **24** (implémentation basée sur la **doc technique de la version 24**). Choix
-  assumé : suffisamment récente pour qu'il n'y ait **pas de rupture majeure** avec les versions 25/26,
-  sans être la toute dernière. (Remplace l'estimation initiale ~18.4.)
-- **Squelettes créés** : `ReportingManager` + `AlmApiClient` + `TestExecutionReport` + `ExecutionStatus`,
-  tous **package-private** dans le package `reporting` (cf. **Activation AUTO** ci-dessous) — remplacent la classe unique
-  `AlmReportingManager` qui mariait l'outil au concept. `ReportingManager` reste le **seam de swap**
-  (ALM → autre), désormais interne.
+Le socle associe une **référence métier** à chaque cas à publier. Seul l'adaptateur
+interprète cette référence dans le gestionnaire de tests. Les scénarios ne
+dépendent d'aucune API de publication. Voir le [guide de configuration](reporting.md).
 
-### Activation AUTO — reporting invisible du consommateur (acté étape 6)
+### Activation et services
 
-La remontée est **automatique**, comme la capture d'échec : un **listener interne** du socle
-(`TestExecutionListener` JUnit, même mécanisme que `failure`) appelle `publishStart` au **début** et
-`publishEnd` à la **fin** de chaque test. **Le consommateur ne fait que** poser `@WithTag` + configurer
-`qa.alm.*` — **aucune ligne d'appel, aucune factory**. Conséquence : **tout le domaine reporting est
-**package-private** (aucun type d'usage public — cf. D15) ; le consommateur ne référence jamais `ReportingManager` /
-`TestExecutionReport` / `ExecutionStatus`.
+- JUnit Platform découvre `ReportingListener` dans le même fichier
+  `META-INF/services/org.junit.platform.launcher.TestExecutionListener` que
+  `TestFailureManager`. Le listener est public pour JUnit (D15).
+- `ReportingManager` est le contrat interne de l'adaptateur. Le listener charge
+  une seule implémentation via `META-INF/services/com.example.qa.reporting.ReportingManager`.
+  Aucun adaptateur actif n'est livré. En l'absence d'adaptateur, la publication
+  reste inactive. Si plusieurs sont déclarés ou si l'initialisation échoue, le
+  listener prévient dans le journal et désactive la publication.
+- `qa.reporting.enabled` vaut `true` par défaut. La valeur `false` suspend toutes
+  les publications sans modification des scénarios.
 
-**Résolution de l'ID ALM depuis `@WithTag` (lu par réflexion) :**
-- **aucun** tag `alm.testId` → test **non remonté** (opt-out **silencieux** par test) ;
-- **un** tag → remonté pour cet ID ;
-- **plusieurs** tags `alm.testId` → le **premier** est retenu (les autres ignorés).
+### Sélection des cas
 
-### Mise à jour (étape 6) — API de publication, mapping et authentification
+Les modes sont exclusifs. Une méthode sans correspondance ne produit aucun appel.
 
-Signatures arrêtées lors de l'écriture des coquilles typées (étape 6).
+1. **Tags par défaut.** Le listener lit uniquement les tags de type `caseReference`,
+   par exemple `@WithTag("caseReference:PROSPECT-01")`. Il prend la première
+   référence non vide de la méthode, puis cherche sur sa classe de déclaration
+   si nécessaire.
+2. **Fichier.** Quand `qa.reporting.mappingFile` est défini, `ReportingMapping`
+   charge une seule fois par listener un CSV UTF-8 d'en-tête exact `test,target`.
+   La première colonne donne la classe qualifiée et la signature de méthode
+   sans espaces, la seconde fournit la référence. Un doublon de clé, un champ
+   vide, un format invalide ou un fichier illisible désactive la publication
+   pour tout le fichier. Aucun retour aux tags.
 
-#### API de publication (deux appels par test, émis par le listener)
+### Cycle de publication
 
-- `publishStart(String almTestId)` → appelé en **début de test** ; pousse le statut « In Progress » dans ALM.
-- `publishEnd(TestExecutionReport result)` → appelé en **fin de test** (quel que soit le résultat) ; pousse le statut final.
+Pour chaque invocation démarrée et associée à un cas, le listener appelle
+`publishStart(String caseReference)` au début, puis `publishEnd(TestExecutionReport)`
+à la fin, même si le premier appel échoue. Chaque invocation paramétrée suit
+son propre cycle. Un test ignoré avant démarrage ne donne lieu à aucun appel.
 
-`TestExecutionReport` est un **objet valeur neutre** (package-private, package `reporting`) : `almTestId` (String) + `status` (ExecutionStatus).
-Conçu extensible : des champs complémentaires (durée, message d'erreur…) pourront être ajoutés sans rompre la signature de `publishEnd`.
+`TestExecutionReport` est un objet valeur immuable et extensible qui regroupe
+`caseReference` et `status`. Le début signale implicitement `IN_PROGRESS`.
+Le rapport final porte `ExecutionStatus.PASSED` en cas de succès et
+`ExecutionStatus.FAILED` en cas d'échec ou d'abandon après démarrage.
+Le listener journalise le type des erreurs de publication sans leur message
+et préserve le verdict JUnit.
 
-`ExecutionStatus` est une **enum maison** (package-private, package `reporting`) : `IN_PROGRESS`, `PASSED`, `FAILED`.
+### Responsabilités de l'adaptateur (D19, C9)
 
-#### Clé de maintenance
-
-`qa.reporting.enabled` (défaut `true`). Mettre à `false` dans `serenity.conf` pour désactiver sans toucher au code (même principe que `qa.failure.artefacts.enabled`, D16).
-
-#### Mapping test ↔ ALM (deux modes alternatifs)
-
-La résolution de l'identifiant ALM est **interne à `AlmApiClient`** ; le code de test ne manipule jamais de coordonnées ALM brutes.
-
-- **Mode annotation** (`@WithTag("alm.testId:1042")`) : lu par réflexion (`TestAnnotations` Serenity). Suffisant si l'ID seul identifie le cas de test dans la campagne. À privilégier tant que la structure ALM est simple et stable.
-- **Mode fichier** : fichier de mapping externe. **Format** : un **mapping pur et simple à deux colonnes** — l'**adresse complète du test côté Serenity** (identité qualifiée du cas de test) en face de l'**adresse complète de l'instance de test côté ALM** (dans le scénario de test). Une ligne = une correspondance. Seul reste à figer à l'**étape 8** le **nom des colonnes** (le fonctionnement, lui, est arrêté). Privilégié quand les coordonnées sont multiples ou fréquemment changeantes (pas de recompilation).
-
-Les deux modes sont **alternatifs** (ni complémentaires, ni en surcharge). Le choix est piloté par la configuration. Un outil de génération du fichier de mapping sera produit si la structure ALM impose ce mode de façon systématique.
-
-> **`@AlmTest` maison non retenue** : le couple annotation/fichier couvre tous les cas identifiés.
-> La décision initiale (« créer `@AlmTest` uniquement si `@WithTag` est trop limité ») est close dans ce sens.
-
-#### Coordonnées ALM (répartition)
-
-Deux profils, selon l'organisation des campagnes ALM :
-
-| Profil | Coordonnées globales (`serenity.conf`) | Par test (annotation ou fichier) |
-|---|---|---|
-| **Défaut** (campagnes par application) | domain, project, test plan, test set | test instance ID uniquement |
-| **Tout fichier** (campagnes par thématique) | — | toutes les coordonnées dans le fichier |
-
-Le profil est sélectionné par configuration (`serenity.conf`). En profil « tout fichier », les clés globales `qa.alm.*` sont ignorées.
-
-#### Authentification ALM
-
-- **Login** : clé `qa.alm.login` dans `serenity.conf`.
-- **Mot de passe** : récupéré via `SecretManager` (CyberArk) — jamais en clair dans la config.
-
-#### Stateless par publication (D19)
-
-Aucune session ALM partagée entre threads : chaque appel `publishStart`/`publishEnd` ouvre et ferme sa propre session. Garantit la sûreté en exécution parallèle Serenity.
-
-#### Mise à jour (revue externe 2026-07-07) — coût des sessions (C9)
-
-L'authentification ALM (LWSSO + QCSession) est **coûteuse et throttlée** : à 2 publications × N tests en
-parallèle, le stateless « une session par appel » risque des timeouts d'auth faisant échouer le
-*reporting* de tests pourtant verts. Décision d'implémentation (étape 8) : le **cache de token
-thread-safe** — simple note en D19 — devient une **exigence** de `AlmApiClient` ; si la mesure au pilote
-(étape 9) reste insuffisante, repli sur une **publication agrégée en fin de run** (un seul batch), au prix
-du statut « In Progress » temps réel. Le contrat public (aucun) et les signatures internes ne changent pas.
+L'adaptateur gère son authentification et ses sessions. Il doit supporter
+les appels concurrents et isoler les données de chaque invocation. Le pilote
+permettra de mesurer le coût des deux publications par invocation avec un
+adaptateur réel.
 
 ## D14 — Renommages de classes actés (avant gel de l'API)
 
@@ -512,7 +475,7 @@ Renommages appliqués pendant la phase squelette (coût nul : rien d'implément�
 | `Logger` | ~~`QaLogger`~~ **(classe supprimée, cf. ci-dessous)** | renommée pour éviter la collision SLF4J, puis **supprimée** étape 6 (aucune valeur ajoutée vs SLF4J natif) |
 | `TestFailManager` | `TestFailureManager` | anglais correct (« failure » = l'échec, « fail » = verbe) |
 | `ExcelFileReader` / `CsvFileReader` | `ExcelFileReaderWriter` / `CsvFileReaderWriter` | le contrat `DataFileManager` couvre lecture ET écriture ; un nom `Reader` qui écrit serait trompeur |
-| `AlmReportingManager` | `ReportingManager` (interface) + `AlmApiClient` (impl) | l'outil (ALM) fuitait dans le concept (reporting) ; alignement sur le pattern D12 |
+| Classe liée au gestionnaire de tests | `ReportingManager` (interface) | Le contrat de publication est indépendant du fournisseur (D13). |
 | — | `CyberArkApiClient` (au lieu de `CyberArkClient` prévu) | « Client » seul évoque le côté client applicatif (UI) ; `ApiClient` dit le rôle réel : consommer l'API de l'outil |
 
 ### Rôle de `QaLogger` → **classe supprimée (étape 6)**
@@ -583,8 +546,8 @@ Frontière entre le **contrat public** (consommé par les ~17 projets) et l'**in
 | Cas | Modificateurs | Exemples |
 |---|---|---|
 | Contrat manipulé par le consommateur (façade, interface, valeur, factory, énum de paramètre, classe de base à hériter) | `public` | `WebSync`, `DataFileManager`, `DataFiles`, `Secret`, `SyncTimeout`, `QaPageObject` |
-| Implémentation, moteur, code commun, énumération de diagnostic | **package-private** (+ `final` quand aucune extension n'est prévue) | `AbstractSyncManager`, `SyncCondition`, `CyberArkApiClient`, `AlmApiClient`, `CsvFileReaderWriter` |
-| Classe chargée par **ServiceLoader** (listener, extension, `Configurator`) | `public final` — ServiceLoader exige une classe `public` à constructeur public sans argument ; `final` + membres utilitaires package-private la rendent inexploitable | `TestFailureManager`, `RawDomCaptureListener`, `SoftAssertionExtension`, `LogbackConfigurator` |
+| Implémentation, moteur, code commun, énumération de diagnostic | **package-private** (+ `final` quand aucune extension n'est prévue) | `AbstractSyncManager`, `SyncCondition`, `CyberArkApiClient`, `ReportingMapping`, `CsvFileReaderWriter` |
+| Classe chargée par **ServiceLoader** (listener, extension, `Configurator`) | `public final` — ServiceLoader exige une classe `public` à constructeur public sans argument ; `final` + membres utilitaires package-private la rendent inexploitable | `TestFailureManager`, `RawDomCaptureListener`, `ReportingListener`, `SoftAssertionExtension`, `LogbackConfigurator` |
 | Exception de domaine | `public final`, constructeurs **package-private** : le consommateur l'**attrape**, seul le socle la **lève** | `SyncException`, `DataFileException`, `SecretException`, `ReportingException` |
 | Racine d'exceptions | `public abstract`, constructeurs `protected` | `QaToolkitException` |
 | Hiérarchie fermée interne | `sealed … permits` (voir ci-dessous) | `AbstractDataFileManager` |
@@ -624,8 +587,8 @@ soient dans **le même package** que leur parent. Conséquences actées :
 | `Secret` | `secret` | `public final` | type « valeur sensible » manipulé par le consommateur ; **masquage implémenté** (étape 7, format D12, `SecretMaskingTest`) |
 | `SecretException` | `secret` | `public final`, constructeurs package-private | |
 | `CyberArkApiClient` | `secret` | package-private `final` | impl cachée derrière `SecretManager` |
-| `ReportingManager`, `TestExecutionReport`, `ExecutionStatus` | `reporting` | package-private | reporting **AUTO** (listener du socle) → **aucun type d'usage public** ; `ReportingManager` reste le **seam de swap** interne (D13) |
-| `AlmApiClient` | `reporting` | package-private `final` | impl cachée derrière `ReportingManager` |
+| `ReportingManager`, `ReportingMapping`, `TestExecutionReport`, `ExecutionStatus` | `reporting` | package-private | L’adaptateur implémente le contrat interne `ReportingManager` (D13). |
+| `ReportingListener` | `reporting` | `public final` | Service JUnit Platform auto-détecté (D13) |
 | `ReportingException` | `reporting` | `public final`, constructeurs package-private | |
 | `TestFailureManager` | `failure` | `public final` | moteur activé par un **hook natif auto-découvert** (cf. D16) ; **aucune annotation**, jamais référencé par le consommateur ; clés de config et `writeArtefacts` package-private |
 | `RawDomCaptureListener` | `failure` | `public final` | `StepListener` Serenity auto-découvert (cf. D16) qui capte le **DOM brut** à l'échec ; jamais référencé par le consommateur |
@@ -634,8 +597,8 @@ soient dans **le même package** que leur parent. Conséquences actées :
 ### Conséquences
 
 - **Factories publiques** — **tranché étape 6** : `DataFiles` pour `data` ; **`SecretManagers`** pour
-  `secret`. **Pas de factory `reporting`** : le reporting est **AUTO** (listener du socle, cf. D13) → tous
-  ses types sont package-private, le consommateur ne l'instancie jamais.
+  `secret`. **Pas de factory `reporting`** : le reporting est **AUTO** (listener du socle, cf. D13) → le consommateur
+  ne crée aucun objet de publication.
 - Pour `failure`, `log` **et `reporting`** : **ni factory ni type d'usage**. Activation **native**
   (ServiceLoader), invisible du consommateur — cf. **D16** (failure), **D16-bis** (log) et **D13** (reporting).
 - `WebSync`/`MobileSync` étendent `AbstractSyncManager` (même package) : le consommateur ne voit que
@@ -746,8 +709,8 @@ native + écriture des artefacts depuis le `TestOutcome` Serenity + **capture du
   JUnit Platform** : le jar livre un `META-INF/services/org.junit.platform.launcher.TestExecutionListener`
   déclarant **`TestFailureManager`** (package `failure`), qui **implémente lui-même**
   `TestExecutionListener` (hook + écriture en une seule classe simple). Le `Launcher` JUnit
-  auto-enregistre ce listener — c'est le moteur que **Surefire** lance à chaque `mvn test`/`verify`
-  (local et CI), et c'est exactement ainsi que **serenity-junit5** s'active lui-même.
+  auto-enregistre ce listener — c'est le moteur que **Surefire** lance à chaque `mvn test`/`verify`.
+  C'est exactement ainsi que **serenity-junit5** s'active lui-même.
   - ✅ **Mise à jour (confirmé empiriquement via le projet consommateur `qa-test`)** : Serenity **découvre
     bien** un `StepListener` déclaré en `META-INF/services/net.thucydides.model.steps.StepListener` par la
     seule présence du jar. La « correction » antérieure de D16 (qui affirmait l'inverse, sur la foi d'une
@@ -841,8 +804,7 @@ configure rien, ça marche. Noms **figés** (étape 6, cf. constantes `TestFailu
 ### Contrat de SORTIE = second contrat versionné (⚠️)
 
 L'emplacement, le **nommage** (`KO__{ENV}__{Test}__{ts}/`) et les **fichiers** (cf. D8) forment un
-**contrat à part entière**, car l'**agent `qa-maintenance`** et la **récupération d'artefacts CI** en
-dépendent. Donc :
+**contrat à part entière**, car l'**agent `qa-maintenance`** en dépend. Donc :
 
 - l'**implémentation interne** de `TestFailureManager` peut changer librement (zéro impact
   consommateur, grâce à D15 + activation native) ;
@@ -909,7 +871,8 @@ Remplace le flottement silencieux de `RELEASE` par :
 ```bash
 mvn versions:update-parent -DnewVersion=X.Y.Z -DgenerateBackupPoms=false
 ```
-ou automatisé via **Renovate/Dependabot** (ouvre PR, CI teste, merge). Bénéfices :
+
+Une mise à jour par **Renovate/Dependabot** peut aussi proposer cette modification. Bénéfices :
 - **Reproductible** : version figée dans git, identique pour tout le monde ;
 - **Traçable** : chaque bump est un commit, revertable ;
 - **Contrôlé** : montée par repo à ton rythme, pas globale imposée ;
@@ -1095,7 +1058,7 @@ resources ne changent jamais à l'adoption**.
   |---|---|---|---|
   | `SyncException` | **oui** (D3) | oui (Selenium ↔ Appium, D4) | — (Selenium déjà unchecked) |
   | `SecretException` | non | oui (CyberArk, D12) + message **sans secret** | oui (HTTP/IO) |
-  | `ReportingException` | non | oui (ALM, D13) | oui (HTTP/IO) |
+  | `ReportingException` | non | oui (adaptateur, D13) | oui (HTTP/IO) |
   | `DataFileException` | non | partiel (POI) | **oui (I/O fichier)** ← raison principale |
 
 - **`SyncException`, cas particulier** : avec `FluentWait` (D3), Selenium lève au timeout un
@@ -1134,8 +1097,8 @@ du fichier** (peu importe lequel le consommateur utilise).
   `setUndefinedSystemPropertiesFrom(...)` ne remplit que les clés **non déjà définies** (le premier qui
   pose une clé gagne) ; dans `loadPreferences`, `serenity.conf` est chargé **avant** `serenity.properties`.
   Les blocs `environments { <name> { … } }` sont sélectionnés par la propriété **`environment`** (la même
-  que celle d'où `TestFailureManager` lit `{ENV}`, D16). **Conséquence pratique** : un override par run en
-  CI se fait en `-Dqa.xxx=…`, sans toucher au fichier.
+  que celle d'où `TestFailureManager` lit `{ENV}`, D16). **Conséquence pratique** : utiliser `-Dqa.xxx=…` pour
+  surcharger une clé le temps d’une exécution, sans toucher au fichier.
 
 ### Portée par composant
 
@@ -1143,7 +1106,8 @@ du fichier** (peu importe lequel le consommateur utilise).
 |---|---|---|
 | `WebSync` / `MobileSync` | **par instance**, encapsule le driver du **thread courant** | confinement (jamais de driver partagé) |
 | `DataFileManager` (Excel/CSV) | **par usage** (1 par fichier/opération) | rien de partagé |
-| `SecretManager` / `ReportingManager` | **singleton** (client HTTP réutilisé), **stateless par requête** | pas d'état par requête (cache de token = thread-safe si présent) |
+| `SecretManager` | **singleton** (client HTTP réutilisé), **stateless par requête** | pas d'état par requête (cache de token = thread-safe si présent) |
+| `ReportingManager` | un adaptateur optionnel par `ReportingListener` | appels concurrents, suivi des invocations par identifiant JUnit dans le listener |
 | Log d'action (`WebSync`/`MobileSync` via SLF4J natif) | **sans état propre** (pas de façade ni buffer maison) | SLF4J/Logback thread-safe ; niveau du logger « qa » |
 | `TestFailureManager` | **sans état**, lit le `TestOutcome` Serenity du thread + écrit un **dossier unique** `KO__` | chemins uniques → 2 échecs simultanés ne collisionnent pas |
 | `LogbackConfigurator` | **one-time** au démarrage JVM (ServiceLoader) | init unique |
@@ -1188,20 +1152,20 @@ du fichier** (peu importe lequel le consommateur utilise).
   bidon** (vrai navigateur/DOM pour `WebSync` : absences d'éléments, locators changés, timeouts → valide
   les **messages différenciés D3**, les artefacts `KO__` et le **masquage**).
 - **Compléments légers** là où un navigateur est inutile :
-  - clients HTTP (`CyberArkApiClient` / `AlmApiClient`) → **WireMock** (pas de serveur réel) ;
+  - clients HTTP (`CyberArkApiClient` et éventuels adaptateurs de publication HTTP) → **WireMock** (pas de serveur réel) ;
   - data (`ExcelFileReaderWriter` / `CsvFileReaderWriter`) → **fixtures** de fichiers (dont un `.xlsx`
     chiffré) ;
   - `TestFailureManager` (depuis le `TestOutcome` Serenity) → production des 3 artefacts + **masquage**
     (type `Secret`) vérifiés.
-- **CI de non-régression** : **pas de dispositif isolé du socle**. Elle = **tests unitaires du socle** +
-  **projet consommateur dédié**, exécutés contre **chaque nouvelle version du socle avant publication**
+- Exécuter les **tests unitaires du socle** et ceux du **projet consommateur dédié**
+  contre **chaque nouvelle version du socle avant publication**
   (réf. D6/étape 2). Seuil de couverture : à définir si besoin (non bloquant).
 
 ---
 
 ## D21 — Gouvernance des releases : dépréciation, publication, gate (roadmap étape 2)
 
-Complète D6/D6-bis (versioning, montée par outil) et D20 (CI de non-régression) en fixant **les trois
+Complète D6/D6-bis (versioning, montée par outil) et D20 (tests de non-régression) en fixant **les trois
 règles de gouvernance** d'une release du socle.
 
 ### Politique de dépréciation : retrait après **≥ 3 versions mineures**
@@ -1219,20 +1183,16 @@ règles de gouvernance** d'une release du socle.
   mineures) et **annoncée** (`@Deprecated` + japicmp signale la rupture, réf. étape 10). Tout autre
   breaking change reste réservé au MAJOR.
 
-### Publication : **mainteneur, manuel, sur CI verte**
+### Publication manuelle par le mainteneur
 
-- La release est **déclenchée manuellement par le mainteneur**, **uniquement** une fois la **CI au vert**
-  (non-régression D20 passée).
-- **Pas de publication automatique** sur tag/branche : le moment du release reste un **geste humain
-  contrôlé** (lib socle consommée par ~17 projets → on garde la main sur le « quand »).
-- Coût assumé : dépend de la disponibilité du mainteneur (acceptable vu la fréquence faible des releases).
+Le mainteneur publie la version après réussite des tests de non-régression (D20).
+La date de publication dépend donc de sa disponibilité.
 
-### Gate de non-régression : **gate Maven (`deploy` après `verify`)**
+### Contrôle Maven avant publication
 
-- Le blocage vit dans le **build Maven**, pas dans Jenkins (D7, CI gérée par une autre équipe) : `deploy`
-  n'est atteignable **que si `verify` passe** (tests + japicmp + ArchUnit).
-- **Portable et reproductible** : même garantie en local et en CI, **indépendant de l'outil d'intégration**
-  (la logique de gating reste dans le projet, pas externalisée dans le pipeline).
+Maven exécute `verify` avant `deploy`. Un échec des tests ou des contrôles ArchUnit
+bloque la publication. La comparaison japicmp s’ajoute à ces contrôles lorsque
+[`qa.baselineJar` est fourni](architecture-tests.md#compatibilité-des-versions-du-socle).
 
 ---
 
@@ -1264,7 +1224,7 @@ coup), au lieu de tomber sur la première.
   (un listener Platform ne peut pas faire échouer un test — cf. D22-bis) : s'il y a au moins un échec soft,
   le test **échoue** avec le **récapitulatif agrégé** de **toutes** les assertions KO (+ artefacts) —
   comportement **`assertAll`** (AssertJ/JUnit). **Pas** de mode « warning + vert » (on ne masque jamais une
-  vérification cassée à la CI).
+  vérification en échec).
 - **Dans le rapport Serenity** (2026-10-18) : chaque échec soft survenu pendant une `@Step` y apparaît
   comme une **sous-étape rouge**, sans interrompre les étapes suivantes (mécanisme en D22-bis).
 - **Infrastructure implémentée le 2026-07-12** (mécanisme tranché en D22-bis, extension
@@ -1381,7 +1341,7 @@ n'est rouge). Le rapport ne montrait pas quelles vérifications avaient échoué
   `TestOutcome` en échec ; aucune étape n'est plus imputée à tort.
 - **Doublon accepté** : Serenity agrège les échecs des étapes et y ajoute l'agrégat du socle comme un
   échec de plus (comparaison par identité). Le message Serenity liste donc les échecs puis une entrée
-  récapitulative ; le message JUnit (Surefire, CI) reste l'agrégat complet, l'extension passant avant
+  récapitulative ; le message JUnit (Surefire) reste l'agrégat complet, l'extension passant avant
   `SerenityJUnit5Extension`, dont la relance s'ajoute en `suppressed`. Raccourcir l'agrégat est écarté :
   l'entrée en trop demeurerait et le message JUnit perdrait le détail.
 - **Un dump HTML par vérification en échec** (cf. D8).

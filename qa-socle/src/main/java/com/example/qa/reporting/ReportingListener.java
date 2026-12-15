@@ -100,7 +100,7 @@ public final class ReportingListener implements TestExecutionListener {
 
     private static Optional<String> reference(Method method) {
         return Stream.of(method, method.getDeclaringClass()).flatMap(ReportingListener::tags)
-                .map(ReportingListener::identifier).filter(id -> !id.isBlank()).findFirst();
+                .map(ReportingListener::caseReference).filter(id -> !id.isBlank()).findFirst();
     }
 
     private static Stream<WithTag> tags(AnnotatedElement element) {
@@ -109,10 +109,10 @@ public final class ReportingListener implements TestExecutionListener {
                 group == null ? Stream.empty() : Arrays.stream(group.value()));
     }
 
-    private static String identifier(WithTag tag) {
+    private static String caseReference(WithTag tag) {
         String[] parts = tag.value().split(":", 2);
         String type = parts.length == 2 ? parts[0] : tag.type();
-        if (!"testId".equals(type) && !"alm.testId".equals(type)) {
+        if (!"caseReference".equals(type)) {
             return "";
         }
         return (parts.length == 2 ? parts[1] : tag.name()).trim();

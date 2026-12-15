@@ -8,8 +8,8 @@
 #     > serenity.conf       (HOCON, ce format)
 #     > serenity.properties (legacy, clés simples)
 #
-# Précédence vérifiée sur Serenity 4.2.22 (BF-CONF-03). Un override par run en CI
-# se fait donc en -Dqa.xxx=... sans toucher au fichier.
+# Précédence vérifiée sur Serenity 4.2.22 (BF-CONF-03). Pour surcharger une clé
+# à chaque exécution, utiliser -Dqa.xxx=... sans toucher au fichier.
 #
 # TOUTES les clés `qa.*` ont une valeur PAR DÉFAUT (BF-CONF-02) : si vous ne
 # configurez rien, le socle fonctionne. Ce fichier liste les clés et leurs défauts
@@ -66,26 +66,19 @@ qa.assertions.soft = false
 # À surcharger uniquement pour désactiver une règle en urgence (échappatoire VISIBLE).
 # qa.archunit.basePackage = com.example.qa
 
-# --- Reporting ALM (domaine REPORTING, D13) — remontée AUTO ------------------
-qa.reporting.enabled = true                 # false = désactive la remontée sans toucher au code
-qa.alm.login         = "votre_login_alm"    # mot de passe : JAMAIS ici → SecretManager (CyberArk), BF-REP-08
-
-# Coordonnées ALM — profil « défaut » (campagnes par application) : coordonnées
-# communes en config, ID d'instance de test par test (via @WithTag("alm.testId:1042")).
-# NB : les noms de feuilles `qa.alm.*` ci-dessous sont INDICATIFS — les leaf keys exactes
-#      sous le préfixe `qa.alm.*` seront figées à l'étape 8 avec AlmApiClient.
-qa.alm.domain   = "VOTRE_DOMAIN"
-qa.alm.project  = "VOTRE_PROJECT"
-qa.alm.testPlan = "chemin/du/test/plan"
-qa.alm.testSet  = "chemin/du/test/set"
-# Profil « tout fichier » (campagnes par thématique) : toutes les coordonnées dans le
-# fichier de mapping → les clés qa.alm.* ci-dessus sont alors IGNORÉES (D13).
+# --- Publication automatique des résultats (D13) -----------------------------
+# Sans adaptateur installé, aucun résultat n'est publié.
+qa.reporting.enabled = true  # false suspend toutes les publications
+# Par défaut, utiliser @WithTag("caseReference:PROSPECT-01") sur la méthode ou la classe.
+# Décommenter la ligne suivante pour remplacer les tags par un CSV UTF-8
+# avec l'en-tête test,target (voir reporting.md).
+# qa.reporting.mappingFile = "config/mapping.csv"
 
 # --- Configuration par environnement (HOCON) ---------------------------------
 # Le bloc sélectionné par `environment` (en tête) surcharge les valeurs globales.
 environments {
   recette {
-    qa.alm.testPlan = "chemin/recette/test/plan"
+    # qa.reporting.mappingFile = "config/recette.csv"
   }
   integ {
     qa.failure.artefacts.outputDir = "../qa-results-integ"  # hors target/
