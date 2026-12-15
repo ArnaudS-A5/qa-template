@@ -38,7 +38,7 @@ import org.openqa.selenium.WebDriver;
  * d'attente. Elle expose une opération sur l'écran ou la valeur lue. La classe de Steps
  * orchestre ces opérations, la classe de test porte les données et le déroulé métier.
  * Les deux reçoivent des résultats fonctionnels et n'ont pas à acquérir la synchronisation.
- * Une vue composée avec {@code within} ou {@code withNetworkWait} peut rester privée dans la page.
+ * Une vue composée avec {@code within} peut rester privée dans la page.
  *
  * <p><b>Limite assumée</b> : {@code PageObject} continue d'exposer l'API Serenity native
  * ({@code $()}, {@code find()}, {@code element()}), qui <b>court-circuite</b> la synchro du socle

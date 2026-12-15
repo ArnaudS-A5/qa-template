@@ -27,7 +27,7 @@ public class ForbiddenUsage {
     public static class ValidPage extends QaPageObject {
         void viaFacade() {
             web.click(By.id("id"));
-            web(SyncTimeout.LONG).withNetworkWait().within(By.id("parent")).click(By.id("id"));
+            web(SyncTimeout.LONG).within(By.id("parent")).click(By.id("id"));
             java.util.regex.Pattern.compile("id").matcher("id").find();
         }
     }

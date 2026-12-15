@@ -20,7 +20,7 @@
 | PA-9 | ⬜ Ouvert | Diagnostic `within` : distinction container/child portée par la `cause` (message actif = `ABSENT` global) |
 | PA-10 | ✅ Clos (2026-08-02) | `pageLoadTimeout` : marqueur désormais lié à **l'identité du driver** — (revue ChatGPT) |
 | PA-11 | ✅ Clos (2026-08-02) | Capture DOM : `ThreadLocal` purgé à l'**ouverture** de chaque test — (revue ChatGPT) |
-| PA-12 | ✅ Corrigé le 2026-12-14 | act et actRaw passent par mutate. withNetworkWait() est facultatif. NetworkRenderTest passe sur Chromium. Les requêtes permanentes et le rendu après résolution nécessitent une attente ciblée. |
+| PA-12 | 🔄 Partiel | Les dix actions de `actRaw()` et la soumission par `act()` empruntent deux chemins distincts. |
 | PA-13 | ✅ Corrigé le 2026-12-14 | FluentWaitPollingTest couvre formats invalides, dépassement, durée non positive, profil et sélecteur nuls. |
 | PA-14 | ✅ Corrigé le 2026-12-14 | Horloge monotone et sommeil injectables dans poll. FluentWaitPollingTest vérifie le dernier intervalle tronqué. |
 | PA-15 | ⬜ Ouvert (assumé) | Le socle dépend de **comportements internes Serenity** non contractuels → à rejouer à chaque bump |
@@ -196,7 +196,9 @@ package-private `rememberForTests` (le chemin réel exige un driver vivant).
 
 ## PA-12 — Actions mutantes : toutes ne passent pas par `act()`
 
-**Résolution du 2026-12-14.** act et actRaw passent par mutate. withNetworkWait() est facultatif. NetworkRenderTest passe sur Chromium. Les requêtes permanentes et le rendu après résolution nécessitent une attente ciblée.
+**État du 2026-12-15.** Les emplacements d’origine sont dans `act()`, utilisé par `submit`.
+Leur réactivation seule ne couvrirait ni `click` ni les saisies, qui passent par `actRaw()`.
+La reprise de la sonde historique reste ouverte (C.7).
 
 Constat initial ci-dessous.
 

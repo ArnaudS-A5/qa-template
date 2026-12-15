@@ -64,10 +64,10 @@ import com.example.qa.secret.Secret;
  * 2026-08-02).
  */
 abstract class AbstractSyncManager {
+	static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("qa.sync");
 
 	/** Profil de timeout de cette instance (état propre ; le driver reste celui du thread). */
 	private final SyncTimeout timeout;
-	private final boolean networkWait;
 
 	/**
 	 * Contexte de recherche imbriquée ({@code within}) : {@code null} à la racine. Une vue résout ses
@@ -91,7 +91,6 @@ abstract class AbstractSyncManager {
 
 	/** Construit un moteur racine adossé au profil de timeout donné (jamais {@code null}). */
 	AbstractSyncManager(SyncTimeout timeout) {
-		this.networkWait = false;
 		this.timeout = required(timeout, "profil de délai");
 		this.parent = null;
 		this.containerLocator = null;
@@ -99,7 +98,6 @@ abstract class AbstractSyncManager {
 
 	/** Construit une <b>vue bornée</b> {@code within} : hérite le profil du parent, borne à {@code container}. */
 	AbstractSyncManager(AbstractSyncManager parent, By container) {
-		this.networkWait = parent.networkWait;
 		this.timeout = parent.timeout;
 		this.parent = parent;
 		this.containerLocator = required(container, "conteneur");
@@ -525,49 +523,29 @@ abstract class AbstractSyncManager {
 	}
 
 	// ============================================================================================
-	// Sentinelle JS de détection d'async (lot 2c) sur demande
+	// Sentinelle JS de détection d'async (lot 2c) — EMPLACEMENT RÉSERVÉ, à finaliser demain
 	// ============================================================================================
 
-	AbstractSyncManager(AbstractSyncManager source) {
-		this.networkWait = true;
-		this.timeout = source.timeout;
-		this.parent = source.parent;
-		this.containerLocator = source.containerLocator;
-	}
-
-	static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("qa.sync");
-
+	/**
+	 * Action <b>mutante</b> (susceptible de déclencher un chargement asynchrone / re-render). Aujourd'hui =
+	 * simple synchro par {@link #fluentWait}. Les commentaires ci-dessous marquent l'<b>emplacement</b> de
+	 * la sentinelle JS (lot 2c), à câbler sur la structure de référence :
+	 * <ul>
+	 *   <li><b>avant</b> l'action : déposer un <b>drapeau</b> dans le DOM ;</li>
+	 *   <li><b>après</b> l'action : relire le drapeau — <b>disparu</b> = un re-render a balayé le contexte
+	 *       (chargement async en cours) → attendre qu'il retombe ; <b>encore là</b> = rien de majeur.</li>
+	 * </ul>
+	 * Principe voulu : <b>cheap à vide</b> (pas de {@code sleep} systématique), polling uniquement s'il y a
+	 * réellement de l'async. Aucune {@code readyState} (l'async n'en change pas). Vide pour l'instant → aucun
+	 * impact perf.
+	 */
 	void act(By locator, Consumer<WebElementFacade> action) {
-		required(locator, "locator");
-		required(action, "action");
-		mutate(locator, () -> action.accept(resolve(locator)));
-	}
-
-	/** Une seule horloge. Après succès, seule la sentinelle est sondée, jamais de second clic. */
-	private void mutate(By locator, Runnable action) {
-		required(locator, "locator");
-		withoutImplicitWait(() -> {
-			var mutation = new Supplier<Void>() {
-				private boolean completed;
-
-				@Override
-				public Void get() {
-					if (!completed) {
-						if (networkWait) {
-							RenderProbe.install(js(driver()));
-						}
-						action.run();
-						completed = true;
-					}
-					if (networkWait && RenderProbe.busy(js(driver()))) {
-						throw new StaleElementReferenceException("Rendu ou requête réseau en cours");
-					}
-					return null;
-				}
-			};
-			return poll(locator, resolveTimeout(), resolvePolling(), mutation,
-					() -> mutation.completed ? Set.of() : diagnose(locator));
+		// ── Emplacement sentinelle JS (lot 2c) : dépôt du drapeau AVANT l'action ──
+		fluentWait(locator, element -> {
+			action.accept(element);
+			return null;
 		});
+		// ── Emplacement sentinelle JS (lot 2c) : relecture du drapeau APRÈS l'action ──
 	}
 
 	/**
@@ -593,11 +571,15 @@ abstract class AbstractSyncManager {
 	 * propre (audit bytecode), leur comportement temporel est donc déjà celui du seul {@link #poll}.
 	 */
 	void actRaw(By locator, Consumer<WebElement> action) {
-		mutate(locator, () -> {
-			WebElement element = resolveElement(locator);
-			requireEnabled(element);
-			action.accept(element);
-		});
+		required(locator, "locator");
+		withoutImplicitWait(() -> poll(locator, resolveTimeout(), resolvePolling(),
+				() -> {
+					WebElement element = resolveElement(locator);
+					requireEnabled(element);
+					action.accept(element);
+					return null;
+				},
+				() -> diagnose(locator)));
 		notifyScreenChange();
 	}
 

@@ -267,8 +267,8 @@ soft-assert** (D22-bis) et le domaine **SYNC web** sont implémentés, testés *
         instantanés (12 124 ms → 25 ms), zéro régression.
   - [x] **`pageLoadTimeout`** appliqué (marqueur lié à **l'identité du driver**, PA-10) ; 1ʳᵉ navigation
         non couverte — limite **assumée et chiffrée** (300 s W3C vs 120 s), cf. PA-8.
-  - [x] Sentinelle facultative `withNetworkWait()` pour les actions via `mutate`. Le test
-        `NetworkRenderTest` vérifie deux clics sans répétition sur un fetch simulé.
+  - [ ] **Lot 2c — Sonde JS de rechargement** (BF-SYNC-03, C.7, PA-12). Reprendre le mécanisme historique
+        aux emplacements réservés dans `act()`. Vérifier séparément le chemin `actRaw()`.
 - [x] **`QaPageObject`** (2026-08-03, package `page`) : classe de base des Page Objects consommateurs
       exposant `web` + `web(SyncTimeout)` — supprime le *boilerplate* par page, oubli impossible en
       silence (erreur de compilation). Élargit l'API publique → périmètre japicmp (étape 10).

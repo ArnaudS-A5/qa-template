@@ -13,15 +13,28 @@
 > Il ne remplace ni `decisions.md` (le *pourquoi*) ni `points-attention.md` (le *registre des risques*) :
 > il dit **quoi faire, dans quel ordre, et où on en est**.
 
+## 2026-12-15 — Retour aux emplacements de la sonde (C.7 et PA-12)
+
+- [x] Restaurer depuis `0b53047` le bloc de commentaires et le corps de `act()`, vérifiés
+  à l’identique. Dans `actRaw()`, conserver la validation du sélecteur nul avant la boucle
+  d’origine. Aucun suivi des requêtes n’est injecté par le socle.
+- [x] Vérifier les 114 tests du socle. japicmp ne détecte aucune rupture avec `0b53047`.
+  Par rapport à `9660a47`, seule la suppression de l’option publique d’attente réseau
+  rompt la compatibilité source et binaire pour ses appelants.
+- [ ] Reprendre la sonde historique. Ses deux emplacements sont vides. Voir PA-12 pour
+  la distinction entre la soumission par `act()` et les dix actions de `actRaw()`.
+- [ ] Examiner séparément le signalement japicmp sur `LogbackConfigurator` par rapport
+  à `f184150` (compatibilité source, compatibilité binaire préservée). Ce changement
+  est antérieur à `0b53047`.
+
 ## 2026-12-15 — Synchronisation héritée dans les pages (D23)
 
 - [x] Conserver `AtomicStep` dans le socle et documenter la répartition des responsabilités
   entre scénario, Steps et Page Object. Les pages utilisent les vues héritées de `QaPageObject`.
 - [x] Vérifier avec ArchUnit les deux constructeurs de `WebSync` dans les pages et accepter les
-  vues héritées. Les 114 tests du socle passent. japicmp ne détecte aucune incompatibilité
-  source ou binaire avec le JAR construit depuis `54958c9`.
-- [x] Valider dans `qa-test` les délais court et standard, les deux sauvegardes sans clic en
-  double, les sous-étapes dépliables et les échecs volontaires T17, T18 et T82 sous Chromium.
+  vues héritées. Les 114 tests du socle passent. La comparaison de `9660a47` avec
+  `54958c9` ne détectait aucune incompatibilité source ou binaire.
+- [x] Valider dans `qa-test` les délais court et standard, les sous-étapes dépliables et les échecs volontaires T17, T18 et T82 sous Chromium.
 
 ## 2026-12-15 — Rapport Serenity et domaine commun (D23)
 
@@ -85,7 +98,7 @@ diagnostic. C'est l'exigence **C8 « une seule horloge »** qui n'est pas attein
 | **BLOC B — `pageLoadTimeout`** | | | | |
 | B.6 | **Corriger la portée du marqueur** (PA-10) **et trancher le point d'application** (PA-8). | 🟠 P1 | ✅ | **D-2 tranchée : option (a).** Le marqueur retient désormais **l'identité du driver** (`pageLoadTimeoutAppliedTo`) → replacé si Serenity recrée le driver. Limite assumée et documentée : navigation antérieure au 1ᵉʳ contact `WebSync` non couverte (défaut W3C 300 s). |
 | **BLOC C — Lot 2c restant** | | | | |
-| C.7 | **Sentinelle flag JS** de détection de re-render (emplacement réservé dans `act()`) **+ faire passer toutes les mutations par `act()`** (PA-12). | 🟠 P1 | ✅ | 2026-12-14. act et actRaw passent par mutate. withNetworkWait() est facultatif. NetworkRenderTest passe sur Chromium. Les requêtes permanentes et le rendu après résolution nécessitent une attente ciblée. |
+| C.7 | **Sonde JS de rechargement** et couverture des actions concernées (PA-12). | 🟠 P1 | ⏸️ | Emplacements avant et après action rétablis dans `act()`. Reprise du mécanisme historique en attente. L’activité des sauvegardes périodiques doit rester sans effet sur la décision de reprise. |
 | **BLOC D — Durcissements moteur** | | | | |
 | D.8 | **Purger le `ThreadLocal` de capture DOM même non consommé** (PA-11). | 🟠 P1 | ✅ | Purge à l'**ouverture** de chaque test (3 surcharges `testStarted` + `testRetried`) — **pas** en fin de test : l'ordre `testFinished` (Serenity) / `executionFinished` (JUnit) n'est pas contractuel, purger là risquerait d'effacer le DOM avant écriture. Couvert par `RawDomCaptureLifecycleTest`. |
 | D.9 | **Validation d'entrées** (PA-13) : `parseDuration` (`NumberFormatException` brute), `null`, durées ≤ 0 → exception métier lisible. | 🟡 P2 | ✅ | 2026-12-14. FluentWaitPollingTest couvre formats invalides, dépassement, durée non positive, profil et sélecteur nuls. |
@@ -106,7 +119,7 @@ diagnostic. C'est l'exigence **C8 « une seule horloge »** qui n'est pas attein
 - [x] 111 tests du socle sur JDK 21, cible 17. `ImplicitWaitGuardTest` vérifie qu’un
   pilote sans `ConfigurableTimeouts` ne provoque aucune seconde exécution si l’opération échoue.
 - [x] `qa-test` sur Chromium 156, fixtures HTTP locales. 70 tests du groupe web hors
-  assertions souples sur la première itération. T7 et la sentinelle rejoués dans la CI locale.
+  assertions souples sur la première itération. T7 rejoué dans la CI locale.
 - [x] T17 et T82 échouent comme prévu. T82 produit 13 sous-étapes en échec, trois
   assertions réussies et 13 dumps. T18 contrôle le masquage dans les trois artefacts et le log.
 - [ ] Le réseau local ne résout pas les services internes. Rejouer le Jenkinsfile sur Grid

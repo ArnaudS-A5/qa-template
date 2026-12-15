@@ -31,7 +31,7 @@ protection des implémentations internes.
 ### Portée du contrôle des pages
 
 Dans une page existante, remplacer `new WebSync()` par `web` et `new WebSync(profil)` par
-`web(profil)`. Une sélection telle que `web.withNetworkWait().within(SECTION)` reste valide.
+`web(profil)`. Une sélection telle que `web.within(SECTION)` reste valide.
 Le contrôle embarqué vérifie les appels aux constructeurs dans les sous-classes de
 `QaPageObject`. Il conserve les constructeurs publics utilisés pour tester la façade.
 

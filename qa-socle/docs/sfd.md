@@ -151,7 +151,8 @@ soft-assert via `tryAssert` (testé). **Noms alignés strictement sur Serenity**
 **Lot 2c (2026-08-02, validé au navigateur par `qa-test`)** : « une seule horloge » (C8) réellement
 atteinte — les 8 actions mutantes agissent sur `WebElement` brut via `actRaw`, l'implicit wait est neutralisé
 via `ConfigurableTimeouts`, `pageLoadTimeout` est appliqué (détail : D3 et `plan-remediation.md`).
-BF-SYNC-03 est disponible via `withNetworkWait()`. BF-SYNC-15 (messages différenciés) : les libellés sont désormais portés
+**BF-SYNC-03 reste à implémenter**. Les deux emplacements de la sonde sont réservés dans `act()`.
+BF-SYNC-15 (messages différenciés) : les libellés sont désormais portés
 par `SyncCondition` (message multi-codes), le principe « absent vs instable » reste.
 
 **Frontière API (tranchée, D15 — option A)** : `AbstractSyncManager` reste un moteur caché (package-private), mais ses méthodes
@@ -422,7 +423,7 @@ D21, D7, roadmap étapes 2 et 10.
 
 | Domaine | Besoins | Composants | Décisions | Étape roadmap | État signatures |
 |---|---|---|---|---|---|
-| SYNC | BF-SYNC-01…17 | `WebSync`, `MobileSync`, `AbstractSyncManager`, `SwipeDirection`, **`SyncTimeout`**, `SyncException` (publics) ; `SyncCondition`, `SoftAssertions` (package-private) ; `SoftAssertionExtension` (`public final`, ServiceLoader) | D3, D4, D22, D22-bis | 6 → 8 | ✅ **web implémenté** (2026-07-13 : moteur, surface, `within`, `should…`/soft-assert, profils, diagnostic) et **validé au navigateur** (2026-08-02 : C8, `pageLoadTimeout`) ; noms alignés Serenity ; sentinelle facultative, mobile simulé |
+| SYNC | BF-SYNC-01…17 | `WebSync`, `MobileSync`, `AbstractSyncManager`, `SwipeDirection`, **`SyncTimeout`**, `SyncException` (publics) ; `SyncCondition`, `SoftAssertions` (package-private) ; `SoftAssertionExtension` (`public final`, ServiceLoader) | D3, D4, D22, D22-bis | 6 → 8 | ✅ **web implémenté** (2026-07-13 : moteur, surface, `within`, `should…`/soft-assert, profils, diagnostic) et **validé au navigateur** (2026-08-02 : C8, `pageLoadTimeout`) ; noms alignés Serenity ; sonde JS en attente (BF-SYNC-03), mobile simulé |
 | DATA | BF-DATA-01…09 | `DataFileManager`, `DataFiles`, `Abstract…`, `Excel`/`Csv…` | D5 | 6 → 8 | ✅ figées |
 | SECRET | BF-SEC-01…06 | `SecretManager`, **`SecretManagers`** (factory), `CyberArkApiClient` | D12 | 6 → 8 | ✅ figées + factory |
 | MASK | BF-MASK-01…06 | `Secret` (+ `TestFailureManager`) | D12, D14, D16, D16-bis | 6/7 → 8 | ✅ signatures + format D12 + **masquage `Secret` et DOM (password) implémentés & testés** ; T18 sur Chromium, pilote à confirmer |

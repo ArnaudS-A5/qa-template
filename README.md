@@ -11,14 +11,12 @@ opérations des pages. Seule la page choisit les sélecteurs, le profil et les c
 d’attente. En héritant de `QaPageObject`, elle dispose de `web` et de `web(SyncTimeout.LONG)`.
 Le socle fournit la synchronisation, y compris pour les vues privées créées avec `within()`.
 Les tests et les Steps métier n’ont aucun `WebSync` à instancier ou à injecter.
-Commencer par une action native. Pour une requête déclenchée par le clic, choisir la vue
-`withNetworkWait()` si la page ne maintient pas de requêtes permanentes. Attendre ensuite
-le résultat métier, car une réponse HTTP peut précéder le rendu.
+Après une action, vérifier le résultat attendu dans la page.
 
 ```java
 public class CommandePage extends QaPageObject {
     public void valider() {
-        web.withNetworkWait().click(By.id("valider"));
+        web.click(By.id("valider"));
         web.shouldBeVisible(By.id("confirmation"));
     }
 }

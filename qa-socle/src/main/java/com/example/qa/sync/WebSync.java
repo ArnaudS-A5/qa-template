@@ -37,21 +37,6 @@ public final class WebSync extends AbstractSyncManager {
 		super(timeout);
 	}
 
-	private WebSync(WebSync source) {
-		super(source);
-	}
-
-	/**
-	 * Retourne une vue qui attend la fin des XHR et la résolution des promesses fetch après
-	 * clic, saisie, effacement ou soumission. Le suivi JavaScript reste installé dans le document.
-	 * Réserver aux pages sans requête permanente ni alerte native. Pour un rendu différé
-	 * (temporisation, lecture du corps fetch), attendre aussi la cible avec la façade.
-	 * @return vue conservant le profil et le périmètre de recherche
-	 */
-	public WebSync withNetworkWait() {
-		return new WebSync(this);
-	}
-
 	/** Vue bornée {@code within} (usage interne, cf. {@link #within(By)}). */
 	WebSync(AbstractSyncManager parent, By container) {
 		super(parent, container);
