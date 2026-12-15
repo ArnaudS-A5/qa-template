@@ -13,6 +13,15 @@
 > Il ne remplace ni `decisions.md` (le *pourquoi*) ni `points-attention.md` (le *registre des risques*) :
 > il dit **quoi faire, dans quel ordre, et où on en est**.
 
+## 2026-12-15 — Rapport Serenity et domaine commun (D23)
+
+- [x] Conserver `com.example.qa` pour le socle et contrôler `com.example.validation` avec ArchUnit.
+- [x] Rattacher les interactions de façade à l’étape fonctionnelle en cours, sans répéter
+  les sondages internes. Les 113 tests du socle passent sous JDK 21.
+- [x] Vérifier sous Chromium le dépliage des trois étapes et des six actions de `FormReportTest`,
+  l’erreur au clic de T18 et les 16 contrôles de T82, dont 13 en échec volontaire.
+- [ ] Vérifier le rendu des gestes sur appareil mobile. Le test du rapport utilise le Web.
+
 ## D'où l'on part (contexte, 2026-07-16)
 
 Le socle est en **étape 8**. Les mécanismes transverses (capture d'artefacts `KO__`, dump DOM brut au

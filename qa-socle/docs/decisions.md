@@ -118,7 +118,7 @@ l'implémentation, tous validés en séance :
 - **`within(container)`** = vue bornée **immuable**, résolution **deux-temps** (`resolve(container)` puis
   `.find(child)`) → no-leak et **localisation du maillon fautif** (container vs child) au débogage.
 - **Assertions `should…`** : branchées sur le **soft-assert** (D22-bis) via le helper `tryAssert`
-  (poll d'un de nos prédicats immédiats → `AssertionError` dans `SoftAssertions.check`). On **ne
+  (poll d'un de nos prédicats immédiats → `AssertionError` dans `AtomicStep.check`). On **ne
   délègue pas** aux `should*` de Serenity (leurs exceptions sont hétérogènes et incompatibles avec le
   mode soft). Messages en constantes, lisibles, non verrouillés.
 - **Nommage — alignement strict sur Serenity** : le socle reprend **exactement** le nom de la méthode
@@ -1273,7 +1273,7 @@ coup), au lieu de tomber sur la première.
   `META-INF/services/org.junit.jupiter.api.extension.Extension`, autodetection activée dans le Parent
   POM — activation **prouvée empiriquement** (un soft-fail non drainé fait échouer le test via
   l'extension). Contrainte tenue : **zéro ligne** côté code de test (bascule par la seule clé). Reste
-  le **branchement des `should…`** sur `SoftAssertions.check(...)`, porté par l'implémentation SYNC
+  le **branchement des `should…`** sur `AtomicStep.check(...)`, porté par l'implémentation SYNC
   (étape 8).
 
 ---
@@ -1371,8 +1371,8 @@ n'est rouge). Le rapport ne montrait pas quelles vérifications avaient échoué
 **Décisions** :
 
 - **Sous-étape de vérification** : pendant une `@Step`, chaque échec soft est rapporté comme une
-  sous-étape en échec, titrée par le message de l'assertion (procédé de `Serenity.reportThat`, sans
-  relancer), par appels directs au bus. L'étape du test devient rouge par sa sous-étape, avec message et
+  sous-étape en échec. D23 donne à chaque contrôle un intitulé stable et conserve le message
+  détaillé dans le diagnostic. L'étape du test devient rouge par sa sous-étape, avec message et
   capture. Le temps du signalement, le mode soft du bus est activé (sinon seul le premier échec du test
   reçoit message et capture) ; le drapeau « une étape a échoué » est ensuite rétabli à sa valeur
   antérieure (levé, il ferait sauter les étapes suivantes et suspendrait WebDriver). Hors étape :
@@ -1397,3 +1397,27 @@ n'est rouge). Le rapport ne montrait pas quelles vérifications avaient échoué
   test n'a pas écrites.
 
 Ces choix reposent sur des comportements internes de Serenity 4.2.22 (PA-15).
+
+<a id="d23"></a>
+## D23 — Domaine commun et rapport Serenity à deux niveaux (2026-12-15)
+
+Le domaine générique `com.example` est commun aux deux projets. Le socle conserve
+`com.example.qa`. Le projet de validation adopte `com.example.validation` pour le package et le
+`groupId` Maven. Ces packages frères gardent le consommateur dans le périmètre des contrôles de
+façade ArchUnit. Lors du renommage à l’adoption (D17), conserver un domaine commun et mettre
+à jour les filtres Surefire et les identifiants de tests externes qui utilisent le nom qualifié.
+
+1. La classe de test déclare ses variables locales et les passe explicitement à ses Steps.
+2. Chaque méthode `@Step` d’une classe injectée par `@Steps` décrit une partie du parcours métier.
+3. Les PageObjects portent les sélecteurs et les opérations sur l’écran. Ils utilisent la façade.
+4. Pendant une étape, `AtomicStep` ouvre et termine une sous-étape Serenity pour chaque interaction
+   de `WebSync` ou `MobileSync`. L’intitulé indique le geste et la cible si disponible. Garder les
+   sélecteurs exempts de données sensibles. Les arguments de saisie restent hors du titre.
+
+Les appels imbriqués du socle, par exemple les sondages d’une attente, restent internes au geste.
+Une assertion souple en échec conserve son diagnostic et sa capture (D22-bis). Les appels directs
+au pilote et les actions hors étape ne créent aucune sous-étape automatique. La politique de capture
+de Serenity s’applique aussi aux sous-étapes, avec un coût en temps et en stockage.
+
+La validation de référence est `FormReportTest` dans `qa-test`. T18 vérifie le rattachement de
+l’erreur au clic sur la cible absente et T82 la poursuite après échecs souples.

@@ -52,7 +52,7 @@ Deux scénarios réalistes où l'extension n'est pas active :
 
 **Pistes (à arbitrer)** : livrer un `junit-platform.properties` dans le jar `qa-socle` (couvre l'IDE,
 mais **entre en collision** avec un éventuel `junit-platform.properties` du consommateur — un seul est
-lu) ; ou self-check dans `SoftAssertions.check()` (détecter un résidu non drainé au check suivant et
+lu) ; ou self-check dans `AtomicStep.check()` (détecter un résidu non drainé au check suivant et
 échouer bruyamment) ; ou documentation consommateur explicite. Même famille de piège que **C5**
 (no-op silencieux, l'« annotation oubliée » que D16 rejette).
 
@@ -82,7 +82,7 @@ test automatisé via `EngineTestKit` (JUnit Platform Test Kit) plutôt qu'en tes
 
 ## PA-4 — Lecture de la config Serenity à chaque appel 🟡 (mineur)
 
-`SoftAssertions.check()` (via `isSoftEnabled()`) et `TestFailureManager` recréent
+`SoftAssertions.collecting()` et `TestFailureManager` recréent
 `SystemEnvironmentVariables.createEnvironmentVariables()` à **chaque** lecture de clé. Négligeable pour
 `TestFailureManager` (chemin d'échec uniquement), mais `check()` sera appelé par **tous les `should…`**
 en fonctionnement nominal. Optimisation interne libre (types package-private) : à mesurer au pilote avant
@@ -259,7 +259,7 @@ serenity-junit5 4.2.22 :
 
 Ces points sont **exacts pour 4.2.22** et rien ne garantit leur stabilité. **Action attendue à
 chaque bump `serenity.version`** : rejouer la campagne `qa-test` (bornes L1–L6 + diagnostic T2/T7/T8/T9,
-soft-assert T82) **avant** publication — c'est le seul filet. Même exigence que PA-3 (bump JUnit) et C2/C11.
+soft-assert T82, hiérarchie et dépliage HTML de FormReportTest) **avant** publication — c'est le seul filet. Même exigence que PA-3 (bump JUnit) et C2/C11.
 
 ## PA-16 — Pas de dump `{step}.html` si l'échec survient hors `@Step` 🟡 (assumé)
 
@@ -269,9 +269,8 @@ qui appelle `WebSync` **directement depuis la méthode `@Test`** ne produit donc
 dossier `KO__` contient `ERROR.log` et `FAIL.log`, mais **pas** de `.html`. Le repli « option C » (source
 Serenity) ne s'applique pas davantage : le nom du fichier est celui de la **step fautive**, inexistante ici.
 
-**Conforme au contrat** (D8 : « un dump HTML *par step en erreur* ») et **sans impact consommateur** : les
-17 projets écrivent des PageObjects avec `@Step`. Le cas ne concerne en pratique que les **tests de socle**
-(`qa-test` phase 1), qui exercent `WebSync` à nu. Élargir la capture (capter aussi dans
+**Conforme au contrat** (D8). Le modèle D23 place les `@Step` dans les classes de Steps qui
+appellent les pages. Certains tests techniques de `qa-test` exercent directement `WebSync`. Élargir la capture (capter aussi dans
 `TestFailureManager`, nommer d'après le test) **modifierait le contrat de sortie versionné** — breaking
 change SemVer pour un bénéfice limité aux tests internes : écarté.
 

@@ -57,7 +57,7 @@ class SoftAssertionsTest {
 	@DisplayName("Mode hard (défaut) : l'assertion en échec est relancée immédiatement")
 	void modeHardRelanceImmediatement() {
 		AssertionError e = assertThrows(AssertionError.class,
-				() -> SoftAssertions.check(() -> {
+				() -> AtomicStep.check("Vérifier", null, () -> {
 					throw new AssertionError("boom");
 				}));
 		assertEquals("boom", e.getMessage());
@@ -68,13 +68,13 @@ class SoftAssertionsTest {
 	void modeSoftAccumuleEtAgrege() {
 		System.setProperty(SoftAssertions.SOFT_KEY, "true");
 
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("A");
 		});
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("B");
 		});
-		SoftAssertions.check(() -> { /* succès : rien à collecter */ });
+		AtomicStep.check("Vérifier", null, () -> { /* succès : rien à collecter */ });
 
 		AssertionError aggregate = assertThrows(AssertionError.class, SoftAssertions::assertAllAndClear);
 		assertTrue(aggregate.getMessage().contains("A"), aggregate.getMessage());
@@ -87,7 +87,7 @@ class SoftAssertionsTest {
 	void modeSoftSansEchec() {
 		System.setProperty(SoftAssertions.SOFT_KEY, "true");
 
-		SoftAssertions.check(() -> { /* passe */ });
+		AtomicStep.check("Vérifier", null, () -> { /* passe */ });
 
 		assertDoesNotThrow(SoftAssertions::assertAllAndClear);
 	}
@@ -96,7 +96,7 @@ class SoftAssertionsTest {
 	@DisplayName("Le drain purge : un second drain ne relève pas les mêmes échecs")
 	void drainPurgeLeCollecteur() {
 		System.setProperty(SoftAssertions.SOFT_KEY, "true");
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("une fois");
 		});
 
@@ -116,7 +116,7 @@ class SoftAssertionsTest {
 		StepEventBus bus = StepEventBus.getEventBus();
 
 		bus.stepStarted(ExecutedStepDescription.withTitle("Vérifier que #cache est visible"));
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("L'élément devrait être visible : By.id: cache");
 		});
 		bus.stepFinished();
@@ -127,7 +127,7 @@ class SoftAssertionsTest {
 		assertEquals(TestResult.FAILURE, failing.getResult());
 		assertEquals(1, failing.getChildren().size());
 		TestStep check = failing.getChildren().get(0);
-		assertEquals("L'élément devrait être visible : By.id: cache", check.getDescription());
+		assertEquals("Vérifier", check.getDescription());
 		assertEquals(TestResult.FAILURE, check.getResult());
 		assertTrue(check.getErrorMessage().contains("By.id: cache"), check.getErrorMessage());
 		assertEquals(TestResult.SUCCESS, step("Vérifier que #visible est visible").getResult());
@@ -145,14 +145,14 @@ class SoftAssertionsTest {
 
 		for (String name : List.of("premier", "second")) {
 			bus.stepStarted(ExecutedStepDescription.withTitle("Étape " + name));
-			SoftAssertions.check(() -> {
+			AtomicStep.check("Vérifier " + name, null, () -> {
 				throw new AssertionError("échec " + name);
 			});
 			bus.stepFinished();
 		}
 
-		assertTrue(step("échec premier").getErrorMessage().endsWith("échec premier"));
-		assertTrue(step("échec second").getErrorMessage().endsWith("échec second"));
+		assertTrue(step("Vérifier premier").getErrorMessage().endsWith("échec premier"));
+		assertTrue(step("Vérifier second").getErrorMessage().endsWith("échec second"));
 		assertThrows(AssertionError.class, SoftAssertions::assertAllAndClear);
 	}
 
@@ -166,7 +166,7 @@ class SoftAssertionsTest {
 		bus.stepFailed(new StepFailure(hard, new AssertionError("dur")));
 
 		bus.stepStarted(ExecutedStepDescription.withTitle("Étape suivante"));
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("soft");
 		});
 		bus.stepFinished();
@@ -181,7 +181,7 @@ class SoftAssertionsTest {
 		System.setProperty(SoftAssertions.SOFT_KEY, "true");
 		int stepsBefore = outcome().getFlattenedTestSteps().size();
 
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("hors étape");
 		});
 
@@ -190,17 +190,18 @@ class SoftAssertionsTest {
 	}
 
 	@Test
-	@DisplayName("Mode hard dans une étape : relancé tel quel, aucune sous-étape créée")
-	void hardDansUneEtapeNeCreeRien() {
+	@DisplayName("Mode hard dans une étape : relancé tel quel, une sous-étape rouge")
+	void hardDansUneEtapeSignalePuisRelance() {
 		StepEventBus bus = StepEventBus.getEventBus();
 		bus.stepStarted(ExecutedStepDescription.withTitle("Étape en mode dur"));
 
-		assertThrows(AssertionError.class, () -> SoftAssertions.check(() -> {
+		assertThrows(AssertionError.class, () -> AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("dur");
 		}));
 
 		bus.stepFinished();
-		assertTrue(step("Étape en mode dur").getChildren().isEmpty());
+		assertEquals(1, step("Étape en mode dur").getChildren().size());
+		assertEquals(TestResult.FAILURE, step("Vérifier").getResult());
 	}
 
 	@Test
@@ -210,7 +211,7 @@ class SoftAssertionsTest {
 		StepEventBus bus = StepEventBus.getEventBus();
 		bus.stepStarted(ExecutedStepDescription.withTitle("Dernière étape, réussie"));
 		bus.stepFinished();
-		SoftAssertions.check(() -> {
+		AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("hors étape");
 		});
 
@@ -220,6 +221,38 @@ class SoftAssertionsTest {
 		assertTrue(aggregate.getMessage().contains("hors étape"), aggregate.getMessage());
 		assertEquals(TestResult.FAILURE, outcome().getResult());
 		assertEquals(TestResult.SUCCESS, step("Dernière étape, réussie").getResult());
+	}
+
+	@Test
+	void unSeulGesteMalgreLesSondagesEtValeurRestituee() {
+		StepEventBus bus = StepEventBus.getEventBus();
+		int before = outcome().getFlattenedTestSteps().size();
+		assertEquals("lu", AtomicStep.call("Hors étape", null, () -> "lu"));
+		assertEquals(before, outcome().getFlattenedTestSteps().size());
+
+		bus.stepStarted(ExecutedStepDescription.withTitle("Parcours"));
+		String value = AtomicStep.call("Lire", null, () -> {
+			AtomicStep.run("Sondage", null, () -> {});
+			return AtomicStep.call("Lecture interne", null, () -> "résultat");
+		});
+		bus.stepFinished();
+		assertEquals("résultat", value);
+		assertEquals(1, step("Parcours").getChildren().size());
+		assertTrue(step("Lire").getChildren().isEmpty());
+	}
+
+	@Test
+	void echecSouplePuisSuccesDansLaMemeEtape() {
+		System.setProperty(SoftAssertions.SOFT_KEY, "true");
+		StepEventBus bus = StepEventBus.getEventBus();
+		bus.stepStarted(ExecutedStepDescription.withTitle("Parcours"));
+		AtomicStep.check("Premier", null, () -> { throw new AssertionError("KO"); });
+		AtomicStep.check("Second", null, () -> {});
+		bus.stepFinished();
+		assertEquals(2, step("Parcours").getChildren().size());
+		assertEquals(TestResult.FAILURE, step("Premier").getResult());
+		assertEquals(TestResult.SUCCESS, step("Second").getResult());
+		assertThrows(AssertionError.class, SoftAssertions::assertAllAndClear);
 	}
 
 	private static TestOutcome outcome() {
@@ -237,7 +270,7 @@ class SoftAssertionsTest {
 	void sansExtensionUneAssertionNePeutPasEtrePerdue() {
 		System.setProperty(SoftAssertions.SOFT_KEY, "true");
 		SoftAssertions.endTest();
-		assertThrows(AssertionError.class, () -> SoftAssertions.check(() -> {
+		assertThrows(AssertionError.class, () -> AtomicStep.check("Vérifier", null, () -> {
 			throw new AssertionError("hors cycle JUnit");
 		}));
 		assertDoesNotThrow(SoftAssertions::assertAllAndClear);

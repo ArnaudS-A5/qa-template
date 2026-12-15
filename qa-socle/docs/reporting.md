@@ -44,8 +44,8 @@ ci-dessous.
 
 ```csv
 test,target
-org.automation.CommandeTest#commandeLivree(),projet/campagne/42
-"org.automation.CommandeTest#achat(java.lang.String,int)",projet/campagne/43
+com.example.validation.CommandeTest#commandeLivree(),projet/campagne/42
+"com.example.validation.CommandeTest#achat(java.lang.String,int)",projet/campagne/43
 ```
 
 Utiliser le nom complet de classe et la signature Java sans espaces.

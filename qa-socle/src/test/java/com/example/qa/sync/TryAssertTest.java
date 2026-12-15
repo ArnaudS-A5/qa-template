@@ -15,7 +15,7 @@ import org.openqa.selenium.By;
  * Mécanique de {@code tryAssert} (le branchement des {@code should…} sur le soft-assert), <b>sans
  * navigateur</b> : la condition est simulée ({@code tryAssert} ne résout pas le locator lui-même, il ne
  * l'utilise que dans le message). Timeouts raccourcis par config pour un test rapide. Le mode <b>soft</b>
- * (collecte via {@code SoftAssertions.check}) est couvert par {@code SoftAssertionsTest}.
+ * (collecte via {@code AtomicStep.check}) est couvert par {@code SoftAssertionsTest}.
  */
 class TryAssertTest {
 

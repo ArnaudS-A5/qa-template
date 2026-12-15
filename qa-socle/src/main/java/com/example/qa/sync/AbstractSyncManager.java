@@ -672,17 +672,21 @@ abstract class AbstractSyncManager {
 
 	/** Clique/active l'élément cible une fois visible et interactable (WebElement#click). */
 	public void click(By locator) {
-		LOG.debug("click");
-		actRaw(locator, WebElement::click);
+		AtomicStep.run("Cliquer", locator, () -> {
+			LOG.debug("click");
+			actRaw(locator, WebElement::click);
+		});
 	}
 
 	/** Saisit du texte après avoir vidé le champ (WebElementFacade#type). */
 	public void type(By locator, CharSequence... keysToSend) {
-		LOG.debug("type");
-		CharSequence[] keys = nonNullKeys(keysToSend);
-		actRaw(locator, element -> {
-			element.clear();
-			element.sendKeys(keys);
+		AtomicStep.run("Saisir", locator, () -> {
+			LOG.debug("type");
+			CharSequence[] keys = nonNullKeys(keysToSend);
+			actRaw(locator, element -> {
+				element.clear();
+				element.sendKeys(keys);
+			});
 		});
 	}
 
@@ -704,27 +708,33 @@ abstract class AbstractSyncManager {
 	 * ({@code TestFailureManager}).
 	 */
 	public void type(By locator, Secret secret) {
-		required(secret, "secret");
-		LOG.debug("type");
-		actRaw(locator, element -> {
-			element.clear();
-			element.sendKeys(secret.value());
+		AtomicStep.run("Saisir un secret", locator, () -> {
+			required(secret, "secret");
+			LOG.debug("type");
+			actRaw(locator, element -> {
+				element.clear();
+				element.sendKeys(secret.value());
+			});
 		});
 	}
 
 	/** Saisit du texte puis presse Entrée (WebElementFacade#typeAndEnter). */
 	public void typeAndEnter(By locator, String value) {
-		LOG.debug("typeAndEnter");
-		actRaw(locator, element -> {
-			element.clear();
-			element.sendKeys(value, Keys.ENTER);
+		AtomicStep.run("Saisir puis valider avec Entrée", locator, () -> {
+			LOG.debug("typeAndEnter");
+			actRaw(locator, element -> {
+				element.clear();
+				element.sendKeys(value, Keys.ENTER);
+			});
 		});
 	}
 
 	/** Vide la valeur de l'élément cible (WebElement#clear). */
 	public void clear(By locator) {
-		LOG.debug("clear");
-		actRaw(locator, WebElement::clear);
+		AtomicStep.run("Effacer", locator, () -> {
+			LOG.debug("clear");
+			actRaw(locator, WebElement::clear);
+		});
 	}
 
 	// ============================================================================================
@@ -733,22 +743,23 @@ abstract class AbstractSyncManager {
 
 	/** Texte visible de l'élément cible (WebElement#getText). */
 	public String getText(By locator) {
-		return fluentWait(locator, WebElementFacade::getText);
+		return AtomicStep.call("Lire le texte", locator, () -> fluentWait(locator, WebElementFacade::getText));
 	}
 
 	/** Texte « effectif » résolu par Serenity (valeur de champ ou texte selon l'élément) (WebElementState#getTextValue). */
 	public String getTextValue(By locator) {
-		return fluentWait(locator, WebElementFacade::getTextValue);
+		return AtomicStep.call("Lire le texte du champ", locator,
+				() -> fluentWait(locator, WebElementFacade::getTextValue));
 	}
 
 	/** Valeur de l'attribut {@code value} (WebElementFacade#getValue). */
 	public String getValue(By locator) {
-		return fluentWait(locator, WebElementFacade::getValue);
+		return AtomicStep.call("Lire la valeur", locator, () -> fluentWait(locator, WebElementFacade::getValue));
 	}
 
 	/** Nom de balise / type d'élément (WebElement#getTagName). */
 	public String getTagName(By locator) {
-		return fluentWait(locator, WebElementFacade::getTagName);
+		return AtomicStep.call("Lire la balise", locator, () -> fluentWait(locator, WebElementFacade::getTagName));
 	}
 
 	/**
@@ -759,27 +770,31 @@ abstract class AbstractSyncManager {
 	 */
 	@SuppressWarnings("deprecation")
 	public String getAttribute(By locator, String name) {
-		return fluentWait(locator, element -> element.getAttribute(name));
+		return AtomicStep.call("Lire un attribut", locator,
+				() -> fluentWait(locator, element -> element.getAttribute(name)));
 	}
 
 	/** Valeur de l'attribut DOM/élément (WebElement#getDomAttribute). */
 	public String getDomAttribute(By locator, String name) {
-		return fluentWait(locator, element -> element.getDomAttribute(name));
+		return AtomicStep.call("Lire un attribut DOM", locator,
+				() -> fluentWait(locator, element -> element.getDomAttribute(name)));
 	}
 
 	/** Valeur de la propriété DOM/élément (WebElement#getDomProperty). */
 	public String getDomProperty(By locator, String name) {
-		return fluentWait(locator, element -> element.getDomProperty(name));
+		return AtomicStep.call("Lire une propriété DOM", locator,
+				() -> fluentWait(locator, element -> element.getDomProperty(name)));
 	}
 
 	/** Rôle WAI-ARIA / rôle d'accessibilité calculé (WebElement#getAriaRole). */
 	public String getAriaRole(By locator) {
-		return fluentWait(locator, WebElementFacade::getAriaRole);
+		return AtomicStep.call("Lire le rôle", locator, () -> fluentWait(locator, WebElementFacade::getAriaRole));
 	}
 
 	/** Nom accessible calculé (WebElement#getAccessibleName). */
 	public String getAccessibleName(By locator) {
-		return fluentWait(locator, WebElementFacade::getAccessibleName);
+		return AtomicStep.call("Lire le nom accessible", locator,
+				() -> fluentWait(locator, WebElementFacade::getAccessibleName));
 	}
 
 	// ============================================================================================
@@ -788,57 +803,62 @@ abstract class AbstractSyncManager {
 
 	/** L'élément cible est-il sélectionné/coché (WebElement#isSelected). */
 	public boolean isSelected(By locator) {
-		return query(locator, WebElementFacade::isSelected);
+		return AtomicStep.call("Lire la sélection", locator, () -> query(locator, WebElementFacade::isSelected));
 	}
 
 	/** L'élément cible est-il activé (WebElement#isEnabled). */
 	public boolean isEnabled(By locator) {
-		return query(locator, WebElementFacade::isEnabled);
+		return AtomicStep.call("Lire l’état d’activation", locator, () -> query(locator, WebElementFacade::isEnabled));
 	}
 
 	/** L'élément cible est-il désactivé (WebElementState#isDisabled). */
 	public boolean isDisabled(By locator) {
-		return query(locator, WebElementFacade::isDisabled);
+		return AtomicStep.call("Contrôler la désactivation", locator, () -> query(locator, WebElementFacade::isDisabled));
 	}
 
 	/** L'élément cible est-il visible, avec attente courte (WebElementState#isVisible). */
 	public boolean isVisible(By locator) {
-		return query(locator, WebElementFacade::isVisible);
+		return AtomicStep.call("Contrôler la visibilité", locator, () -> query(locator, WebElementFacade::isVisible));
 	}
 
 	/** L'élément cible est-il affiché immédiatement, sans attente (WebElementState#isCurrentlyVisible). */
 	public boolean isCurrentlyVisible(By locator) {
-		return query(locator, WebElementFacade::isCurrentlyVisible);
+		return AtomicStep.call("Contrôler la visibilité immédiate", locator,
+				() -> query(locator, WebElementFacade::isCurrentlyVisible));
 	}
 
 	/** L'élément cible est-il interactable / cliquable (WebElementState#isClickable). */
 	public boolean isClickable(By locator) {
-		return query(locator, WebElementFacade::isClickable);
+		return AtomicStep.call("Contrôler si le clic est possible", locator,
+				() -> query(locator, WebElementFacade::isClickable));
 	}
 
 	/** L'élément cible est-il présent dans l'arbre (WebElementState#isPresent). */
 	public boolean isPresent(By locator) {
-		return query(locator, WebElementFacade::isPresent);
+		return AtomicStep.call("Contrôler la présence", locator, () -> query(locator, WebElementFacade::isPresent));
 	}
 
 	/** L'élément cible a-t-il le focus (WebElementState#hasFocus). */
 	public boolean hasFocus(By locator) {
-		return query(locator, WebElementFacade::hasFocus);
+		return AtomicStep.call("Contrôler le focus", locator, () -> query(locator, WebElementFacade::hasFocus));
 	}
 
 	/** L'élément cible contient-il le texte donné (WebElementState#containsText). */
 	public boolean containsText(By locator, String value) {
-		return query(locator, element -> element.containsText(value));
+		return AtomicStep.call("Rechercher du texte", locator,
+				() -> query(locator, element -> element.containsText(value)));
 	}
 
 	/** L'élément cible a-t-il exactement ce texte (WebElementState#containsOnlyText). */
 	public boolean containsOnlyText(By locator, String value) {
-		return query(locator, element -> element.containsOnlyText(value));
+		return AtomicStep.call("Comparer le texte", locator,
+				() -> query(locator, element -> element.containsOnlyText(value)));
 	}
 
 	/** L'élément cible contient-il la valeur donnée (WebElementState#containsValue). */
 	public boolean containsValue(By locator, String value) {
-		return query(locator, element -> element.containsValue(value));
+		return AtomicStep.call("Rechercher une valeur", locator,
+				() -> query(locator, element -> element.containsValue(value)));
 	}
 
 	// ============================================================================================
@@ -862,22 +882,26 @@ abstract class AbstractSyncManager {
 	/**
 	 * Assertion avec attente : poll {@code condition} (un prédicat <b>immédiat</b>) jusqu'au timeout du
 	 * profil ; si elle n'est jamais satisfaite, lève une {@link AssertionError} portant {@code message}.
-	 * Le tout passe par {@link SoftAssertions#check} → en mode <b>soft</b> l'échec est collecté (le test
+	 * Le tout passe par {@link AtomicStep#check} → en mode <b>soft</b> l'échec est collecté (le test
 	 * tombera en fin de test), en mode <b>hard</b> il est relancé aussitôt. Point de branchement unique
 	 * des {@code should…} (D22-bis) — une seule horloge (la boucle), le prédicat n'attend pas lui-même.
 	 */
 	void tryAssert(By locator, BooleanSupplier condition, String message) {
+		tryAssert(locator, condition, message, "");
+	}
+
+	void tryAssert(By locator, BooleanSupplier condition, String message, String detail) {
 		required(locator, "locator");
 		required(condition, "condition");
 		// Chaque prédicat passe par query(), qui neutralise déjà l'attente implicite.
-		SoftAssertions.check(() -> {
+		AtomicStep.check(message, locator, () -> {
 			long budget = resolveTimeout().toNanos();
 			long interval = resolvePolling().toNanos();
 			long start = System.nanoTime();
 			while (!condition.getAsBoolean()) {
 				long remaining = budget - (System.nanoTime() - start);
 				if (remaining <= 0) {
-					throw new AssertionError(message + " : " + locator);
+					throw new AssertionError(message + detail + " : " + locator);
 				}
 				sleepQuietly(Duration.ofNanos(Math.min(interval, remaining)));
 			}
@@ -891,7 +915,7 @@ abstract class AbstractSyncManager {
 
 	/** Échoue si l'élément n'est pas visible <b>immédiatement</b> (WebElementState#shouldBeCurrentlyVisible). */
 	public void shouldBeCurrentlyVisible(By locator) {
-		SoftAssertions.check(() -> {
+		AtomicStep.check(MSG_BE_CURRENTLY_VISIBLE, locator, () -> {
 			if (!isCurrentlyVisible(locator)) {
 				throw new AssertionError(MSG_BE_CURRENTLY_VISIBLE + " : " + locator);
 			}
@@ -935,17 +959,17 @@ abstract class AbstractSyncManager {
 
 	/** Échoue si l'élément ne contient pas (ou ne finit pas par contenir) le texte (WebElementState#shouldContainText). */
 	public void shouldContainText(By locator, String textValue) {
-		tryAssert(locator, () -> containsText(locator, textValue), MSG_CONTAIN_TEXT + " « " + textValue + " »");
+		tryAssert(locator, () -> containsText(locator, textValue), MSG_CONTAIN_TEXT, " « " + textValue + " »");
 	}
 
 	/** Échoue si l'élément ne contient pas exactement ce texte (WebElementState#shouldContainOnlyText). */
 	public void shouldContainOnlyText(By locator, String textValue) {
-		tryAssert(locator, () -> containsOnlyText(locator, textValue), MSG_CONTAIN_ONLY_TEXT + " « " + textValue + " »");
+		tryAssert(locator, () -> containsOnlyText(locator, textValue), MSG_CONTAIN_ONLY_TEXT, " « " + textValue + " »");
 	}
 
 	/** Échoue si l'élément contient (ou continue de contenir) le texte (WebElementState#shouldNotContainText). */
 	public void shouldNotContainText(By locator, String textValue) {
-		tryAssert(locator, () -> !containsText(locator, textValue), MSG_NOT_CONTAIN_TEXT + " « " + textValue + " »");
+		tryAssert(locator, () -> !containsText(locator, textValue), MSG_NOT_CONTAIN_TEXT, " « " + textValue + " »");
 	}
 
 	// ============================================================================================
@@ -954,22 +978,23 @@ abstract class AbstractSyncManager {
 
 	/** Coin supérieur gauche de l'élément rendu (WebElement#getLocation). */
 	public Point getLocation(By locator) {
-		return fluentWait(locator, WebElementFacade::getLocation);
+		return AtomicStep.call("Lire la position", locator, () -> fluentWait(locator, WebElementFacade::getLocation));
 	}
 
 	/** Largeur/hauteur de l'élément rendu (WebElement#getSize). */
 	public Dimension getSize(By locator) {
-		return fluentWait(locator, WebElementFacade::getSize);
+		return AtomicStep.call("Lire les dimensions", locator, () -> fluentWait(locator, WebElementFacade::getSize));
 	}
 
 	/** Position et taille de l'élément rendu (WebElement#getRect). */
 	public Rectangle getRect(By locator) {
-		return fluentWait(locator, WebElementFacade::getRect);
+		return AtomicStep.call("Lire le rectangle", locator, () -> fluentWait(locator, WebElementFacade::getRect));
 	}
 
 	/** Capture d'écran de l'élément cible (WebElement#getScreenshotAs / TakesScreenshot). */
 	public <X> X getScreenshotAs(By locator, OutputType<X> target) {
-		return fluentWait(locator, element -> element.getScreenshotAs(target));
+		return AtomicStep.call("Capturer l’élément", locator,
+				() -> fluentWait(locator, element -> element.getScreenshotAs(target)));
 	}
 
 	// ============================================================================================
@@ -978,12 +1003,13 @@ abstract class AbstractSyncManager {
 
 	/** Nombre d'éléments correspondant au locator (remplace findElements brut) — état courant, sans attente. */
 	public int count(By locator) {
-		return findAll(locator).size();
+		return AtomicStep.call("Compter les éléments", locator, () -> findAll(locator).size());
 	}
 
 	/** Textes visibles de tous les éléments correspondant au locator (information extraite, non stale). */
 	public List<String> getTexts(By locator) {
-		return findAll(locator).stream().map(WebElement::getText).toList();
+		return AtomicStep.call("Lire les textes", locator,
+				() -> findAll(locator).stream().map(WebElement::getText).toList());
 	}
 
 	/**
@@ -1006,41 +1032,48 @@ abstract class AbstractSyncManager {
 
 	/** Attend que l'élément cible devienne visible (WebElementFacade#waitUntilVisible). */
 	public void waitUntilVisible(By locator) {
-		await(locator, resolveTimeout(), WebElementFacade::waitUntilVisible);
+		AtomicStep.run("Attendre la visibilité", locator,
+				() -> await(locator, resolveTimeout(), WebElementFacade::waitUntilVisible));
 	}
 
 	/** Attend que l'élément cible devienne présent (WebElementFacade#waitUntilPresent). */
 	public void waitUntilPresent(By locator) {
-		await(locator, resolveTimeout(), WebElementFacade::waitUntilPresent);
+		AtomicStep.run("Attendre la présence", locator,
+				() -> await(locator, resolveTimeout(), WebElementFacade::waitUntilPresent));
 	}
 
 	/** Attend que l'élément cible devienne invisible (WebElementFacade#waitUntilNotVisible). */
 	public void waitUntilNotVisible(By locator) {
-		await(locator, resolveTimeout(), WebElementFacade::waitUntilNotVisible);
+		AtomicStep.run("Attendre la disparition", locator,
+				() -> await(locator, resolveTimeout(), WebElementFacade::waitUntilNotVisible));
 	}
 
 	/** Attend que l'élément cible devienne cliquable/interactable (WebElementFacade#waitUntilClickable). */
 	public void waitUntilClickable(By locator) {
-		await(locator, resolveTimeout(), WebElementFacade::waitUntilClickable);
+		AtomicStep.run("Attendre que le clic soit possible", locator,
+				() -> await(locator, resolveTimeout(), WebElementFacade::waitUntilClickable));
 	}
 
 	/** Attend que l'élément cible devienne activé (WebElementFacade#waitUntilEnabled). */
 	public void waitUntilEnabled(By locator) {
-		await(locator, resolveTimeout(), WebElementFacade::waitUntilEnabled);
+		AtomicStep.run("Attendre l’activation", locator,
+				() -> await(locator, resolveTimeout(), WebElementFacade::waitUntilEnabled));
 	}
 
 	/** Attend que l'élément cible devienne désactivé (WebElementFacade#waitUntilDisabled). */
 	public void waitUntilDisabled(By locator) {
-		await(locator, resolveTimeout(), WebElementFacade::waitUntilDisabled);
+		AtomicStep.run("Attendre la désactivation", locator,
+				() -> await(locator, resolveTimeout(), WebElementFacade::waitUntilDisabled));
 	}
 
 	/** Attend la présence/interactabilité de l'élément cible jusqu'au timeout fourni. */
 	public void waitForElement(By locator, Duration timeout) {
-		await(locator, timeout, WebElementFacade::waitUntilVisible);
+		AtomicStep.run("Attendre l’apparition", locator, () -> await(locator, timeout, WebElementFacade::waitUntilVisible));
 	}
 
 	/** Attend la disparition de l'élément cible jusqu'au timeout fourni. */
 	public void waitForElementToDisappear(By locator, Duration timeout) {
-		await(locator, timeout, WebElementFacade::waitUntilNotVisible);
+		AtomicStep.run("Attendre la disparition", locator,
+				() -> await(locator, timeout, WebElementFacade::waitUntilNotVisible));
 	}
 }

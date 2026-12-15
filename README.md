@@ -12,13 +12,19 @@ Commencer par une action native. Pour une requête déclenchée par le clic, cho
 le résultat métier, car une réponse HTTP peut précéder le rendu.
 
 ```java
-public final class CommandePage extends QaPageObject {
+public class CommandePage extends QaPageObject {
     public void valider() {
         web.withNetworkWait().click(By.id("valider"));
         web.shouldBeVisible(By.id("confirmation"));
     }
 }
 ```
+
+La classe de test appelle une classe de Steps injectée avec `@Steps`. Dans celle-ci,
+une méthode `@Step("Valider la commande")` appelle `page.valider()`. Dans le rapport HTML
+Serenity, cliquer sur « Valider la commande » déplie le clic et le contrôle de visibilité.
+La page reste responsable des sélecteurs et des opérations techniques. Le socle enregistre
+les actions de façade automatiquement. [Décision D23](qa-socle/docs/decisions.md#d23).
 
 Utiliser `clickViaJS` et `typeViaJS` uniquement si les interactions natives ne conviennent pas.
 Les journaux de mutation de `qa.sync` en DEBUG omettent les valeurs saisies.

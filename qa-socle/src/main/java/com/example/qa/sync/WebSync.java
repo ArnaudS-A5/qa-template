@@ -68,29 +68,37 @@ public final class WebSync extends AbstractSyncManager {
 
 	/** Soumet le formulaire contenant l'élément cible (WebElement#submit). */
 	public void submit(By locator) {
-		LOG.debug("submit");
-		act(locator, WebElementFacade::submit);
+		AtomicStep.run("Soumettre le formulaire", locator, () -> {
+			LOG.debug("submit");
+			act(locator, WebElementFacade::submit);
+		});
 	}
 
 	/** Double-clic sur l'élément cible (WebElementFacade#doubleClick). */
 	public void doubleClick(By locator) {
-		LOG.debug("doubleClick");
-		actRaw(locator, element -> new Actions(currentDriver()).doubleClick(element).perform());
+		AtomicStep.run("Double-cliquer", locator, () -> {
+			LOG.debug("doubleClick");
+			actRaw(locator, element -> new Actions(currentDriver()).doubleClick(element).perform());
+		});
 	}
 
 	/** Clic droit / contextuel sur l'élément cible (WebElementFacade#contextClick). */
 	public void contextClick(By locator) {
-		LOG.debug("contextClick");
-		actRaw(locator, element -> new Actions(currentDriver()).contextClick(element).perform());
+		AtomicStep.run("Effectuer un clic droit", locator, () -> {
+			LOG.debug("contextClick");
+			actRaw(locator, element -> new Actions(currentDriver()).contextClick(element).perform());
+		});
 	}
 
 	/** Saisit du texte puis presse Tab (WebElementFacade#typeAndTab). */
 	public void typeAndTab(By locator, String value) {
-		LOG.debug("typeAndTab");
-		actRaw(locator, element -> {
-			element.clear();
-			element.sendKeys(value);
-			element.sendKeys(Keys.TAB);
+		AtomicStep.run("Saisir puis passer au champ suivant", locator, () -> {
+			LOG.debug("typeAndTab");
+			actRaw(locator, element -> {
+				element.clear();
+				element.sendKeys(value);
+				element.sendKeys(Keys.TAB);
+			});
 		});
 	}
 
@@ -127,8 +135,10 @@ public final class WebSync extends AbstractSyncManager {
 	 * native : pas de défilement, pas de vérification de visibilité ni de recouvrement.
 	 */
 	public void clickViaJS(By locator) {
-		LOG.debug("clickViaJS");
-		actRaw(locator, element -> js(currentDriver()).executeScript(CLICK_VIA_JS_SCRIPT, element));
+		AtomicStep.run("Cliquer par JavaScript", locator, () -> {
+			LOG.debug("clickViaJS");
+			actRaw(locator, element -> js(currentDriver()).executeScript(CLICK_VIA_JS_SCRIPT, element));
+		});
 	}
 
 	/**
@@ -144,8 +154,10 @@ public final class WebSync extends AbstractSyncManager {
 	 * @param value texte à saisir (non {@code null})
 	 */
 	public void typeViaJS(By locator, String value) {
-		LOG.debug("typeViaJS");
-		actRaw(locator, element -> js(currentDriver()).executeScript(TYPE_VIA_JS_SCRIPT, element, value));
+		AtomicStep.run("Saisir par JavaScript", locator, () -> {
+			LOG.debug("typeViaJS");
+			actRaw(locator, element -> js(currentDriver()).executeScript(TYPE_VIA_JS_SCRIPT, element, value));
+		});
 	}
 
 	/**
@@ -154,10 +166,12 @@ public final class WebSync extends AbstractSyncManager {
 	 * pas sur l'élément. Élément absent au timeout → {@link SyncException} {@code [ABSENT]}.
 	 */
 	public void setWindowFocus(By locator) {
-		fluentWait(locator, element -> {
-			element.getWrappedElement(); // Serenity ne résout pas l'élément : résolution forcée (absent → [ABSENT])
-			element.setWindowFocus();
-			return null;
+		AtomicStep.run("Activer la fenêtre", locator, () -> {
+			fluentWait(locator, element -> {
+				element.getWrappedElement(); // Serenity ne résout pas l'élément : résolution forcée (absent → [ABSENT])
+				element.setWindowFocus();
+				return null;
+			});
 		});
 	}
 
@@ -167,93 +181,113 @@ public final class WebSync extends AbstractSyncManager {
 
 	/** Sélectionne une option par son libellé visible (WebElementFacade#selectByVisibleText). */
 	public void selectByVisibleText(By locator, String visibleText) {
-		fluentWait(locator, element -> {
-			element.selectByVisibleText(visibleText);
-			return null;
+		AtomicStep.run("Sélectionner par libellé", locator, () -> {
+			fluentWait(locator, element -> {
+				element.selectByVisibleText(visibleText);
+				return null;
+			});
 		});
 	}
 
 	/** Sélectionne une option par sa valeur (WebElementFacade#selectByValue). */
 	public void selectByValue(By locator, String value) {
-		fluentWait(locator, element -> {
-			element.selectByValue(value);
-			return null;
+		AtomicStep.run("Sélectionner par valeur", locator, () -> {
+			fluentWait(locator, element -> {
+				element.selectByValue(value);
+				return null;
+			});
 		});
 	}
 
 	/** Sélectionne une option par son index (WebElementFacade#selectByIndex). */
 	public void selectByIndex(By locator, int index) {
-		fluentWait(locator, element -> {
-			element.selectByIndex(index);
-			return null;
+		AtomicStep.run("Sélectionner par indice", locator, () -> {
+			fluentWait(locator, element -> {
+				element.selectByIndex(index);
+				return null;
+			});
 		});
 	}
 
 	/** Désélectionne une option par son libellé visible (WebElementFacade#deselectByVisibleText). */
 	public void deselectByVisibleText(By locator, String visibleText) {
-		fluentWait(locator, element -> {
-			element.deselectByVisibleText(visibleText);
-			return null;
+		AtomicStep.run("Désélectionner par libellé", locator, () -> {
+			fluentWait(locator, element -> {
+				element.deselectByVisibleText(visibleText);
+				return null;
+			});
 		});
 	}
 
 	/** Désélectionne une option par sa valeur (WebElementFacade#deselectByValue). */
 	public void deselectByValue(By locator, String value) {
-		fluentWait(locator, element -> {
-			element.deselectByValue(value);
-			return null;
+		AtomicStep.run("Désélectionner par valeur", locator, () -> {
+			fluentWait(locator, element -> {
+				element.deselectByValue(value);
+				return null;
+			});
 		});
 	}
 
 	/** Désélectionne une option par son index (WebElementFacade#deselectByIndex). */
 	public void deselectByIndex(By locator, int index) {
-		fluentWait(locator, element -> {
-			element.deselectByIndex(index);
-			return null;
+		AtomicStep.run("Désélectionner par indice", locator, () -> {
+			fluentWait(locator, element -> {
+				element.deselectByIndex(index);
+				return null;
+			});
 		});
 	}
 
 	/** Désélectionne toutes les options (WebElementFacade#deselectAll). */
 	public void deselectAll(By locator) {
-		fluentWait(locator, element -> {
-			element.deselectAll();
-			return null;
+		AtomicStep.run("Désélectionner toutes les options", locator, () -> {
+			fluentWait(locator, element -> {
+				element.deselectAll();
+				return null;
+			});
 		});
 	}
 
 	/** Libellés visibles de toutes les options de la liste (WebElementFacade#getSelectOptions). */
 	public List<String> getSelectOptions(By locator) {
-		return fluentWait(locator, WebElementFacade::getSelectOptions);
+		return AtomicStep.call("Lire les options", locator, () -> fluentWait(locator, WebElementFacade::getSelectOptions));
 	}
 
 	/** Valeurs de toutes les options de la liste (WebElementFacade#getSelectOptionValues). */
 	public List<String> getSelectOptionValues(By locator) {
-		return fluentWait(locator, WebElementFacade::getSelectOptionValues);
+		return AtomicStep.call("Lire les valeurs des options", locator,
+				() -> fluentWait(locator, WebElementFacade::getSelectOptionValues));
 	}
 
 	/** Libellé visible de la 1ʳᵉ option sélectionnée (WebElementFacade#getFirstSelectedOptionVisibleText). */
 	public String getFirstSelectedOptionVisibleText(By locator) {
-		return fluentWait(locator, WebElementFacade::getFirstSelectedOptionVisibleText);
+		return AtomicStep.call("Lire le premier libellé sélectionné", locator,
+				() -> fluentWait(locator, WebElementFacade::getFirstSelectedOptionVisibleText));
 	}
 
 	/** Libellés visibles de toutes les options sélectionnées (WebElementState#getSelectedVisibleTexts). */
 	public List<String> getSelectedVisibleTexts(By locator) {
-		return fluentWait(locator, WebElementFacade::getSelectedVisibleTexts);
+		return AtomicStep.call("Lire les libellés sélectionnés", locator,
+				() -> fluentWait(locator, WebElementFacade::getSelectedVisibleTexts));
 	}
 
 	/** Valeur de la 1ʳᵉ option sélectionnée (WebElementFacade#getFirstSelectedOptionValue). */
 	public String getFirstSelectedOptionValue(By locator) {
-		return fluentWait(locator, WebElementFacade::getFirstSelectedOptionValue);
+		return AtomicStep.call("Lire la première valeur sélectionnée", locator,
+				() -> fluentWait(locator, WebElementFacade::getFirstSelectedOptionValue));
 	}
 
 	/** Valeurs de toutes les options sélectionnées (WebElementState#getSelectedValues). */
 	public List<String> getSelectedValues(By locator) {
-		return fluentWait(locator, WebElementFacade::getSelectedValues);
+		return AtomicStep.call("Lire les valeurs sélectionnées", locator,
+				() -> fluentWait(locator, WebElementFacade::getSelectedValues));
 	}
 
 	/** La liste déroulante contient-elle l'option donnée (WebElementState#containsSelectOption). */
 	public boolean containsSelectOption(By locator, String value) {
-		return query(locator, element -> element.containsSelectOption(value));
+		return AtomicStep.call("Rechercher une option", locator,
+				() -> query(locator, element -> element.containsSelectOption(value)));
 	}
 
 	/** Message d'échec de {@link #shouldContainSelectedOption} (lisible, non verrouillé). */
@@ -261,7 +295,7 @@ public final class WebSync extends AbstractSyncManager {
 
 	/** Échoue si la liste ne contient pas (ou ne finit pas par contenir) l'option (WebElementState#shouldContainSelectedOption). */
 	public void shouldContainSelectedOption(By locator, String textValue) {
-		tryAssert(locator, () -> containsSelectOption(locator, textValue), MSG_CONTAIN_SELECTED_OPTION + " « " + textValue + " »");
+		tryAssert(locator, () -> containsSelectOption(locator, textValue), MSG_CONTAIN_SELECTED_OPTION, " « " + textValue + " »");
 	}
 
 	// ============================================================================================
@@ -270,26 +304,31 @@ public final class WebSync extends AbstractSyncManager {
 
 	/** Texte interne brut, y compris masqué (WebElementFacade#getTextContent). */
 	public String getTextContent(By locator) {
-		return fluentWait(locator, WebElementFacade::getTextContent);
+		return AtomicStep.call("Lire le contenu texte", locator,
+				() -> fluentWait(locator, WebElementFacade::getTextContent));
 	}
 
 	/** Libellé ARIA résolu par Serenity (WebElementFacade#getAriaLabel). */
 	public String getAriaLabel(By locator) {
-		return fluentWait(locator, WebElementFacade::getAriaLabel);
+		return AtomicStep.call("Lire le libellé accessible", locator,
+				() -> fluentWait(locator, WebElementFacade::getAriaLabel));
 	}
 
 	/** Valeur calculée d'une propriété CSS (WebElement#getCssValue). */
 	public String getCssValue(By locator, String propertyName) {
-		return fluentWait(locator, element -> element.getCssValue(propertyName));
+		return AtomicStep.call("Lire une propriété CSS", locator,
+				() -> fluentWait(locator, element -> element.getCssValue(propertyName)));
 	}
 
 	/** L'élément cible porte-t-il la classe CSS donnée (WebElementFacade#hasClass). */
 	public boolean hasClass(By locator, String cssClassName) {
-		return query(locator, element -> element.hasClass(cssClassName));
+		return AtomicStep.call("Rechercher une classe CSS", locator,
+				() -> query(locator, element -> element.hasClass(cssClassName)));
 	}
 
 	/** Le conteneur cible contient-il des éléments correspondant au sélecteur (WebElementFacade#containsElements). */
 	public boolean containsElements(By locator, By childSelector) {
-		return query(locator, element -> element.containsElements(childSelector));
+		return AtomicStep.call("Rechercher des descendants", locator,
+				() -> query(locator, element -> element.containsElements(childSelector)));
 	}
 }

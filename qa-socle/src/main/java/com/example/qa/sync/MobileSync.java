@@ -112,12 +112,12 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Tape une fois sur l'élément cible. */
 	public void tap(By locator) {
-		tapAt(Touch.center(getRect(locator)));
+		AtomicStep.run("Appuyer", locator, () -> tapAt(Touch.center(getRect(locator))));
 	}
 
 	/** Tape une fois aux coordonnées écran données. */
 	public void tap(int x, int y) {
-		tapAt(new Point(x, y));
+		AtomicStep.run("Appuyer", null, () -> tapAt(new Point(x, y)));
 	}
 
 	private void tapAt(Point point) {
@@ -126,58 +126,68 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Double-tape sur l'élément cible. */
 	public void doubleTap(By locator) {
-		gesture("doubleTap", Touch.tap(Touch.center(getRect(locator)), TAP, true));
+		AtomicStep.run("Appuyer deux fois", locator,
+				() -> gesture("doubleTap", Touch.tap(Touch.center(getRect(locator)), TAP, true)));
 	}
 
 	/** Appui long sur l'élément cible pendant la durée donnée. */
 	public void longPress(By locator, Duration duration) {
-		gesture("longPress", Touch.tap(Touch.center(getRect(locator)), duration, false));
+		AtomicStep.run("Effectuer un appui long", locator,
+				() -> gesture("longPress", Touch.tap(Touch.center(getRect(locator)), duration, false)));
 	}
 
 	/** Glisse d'un point à un autre (coordonnées écran). */
 	public void swipe(int startX, int startY, int endX, int endY, Duration duration) {
-		gesture("swipe", Touch.move("swipe", new Point(startX, startY), new Point(endX, endY),
-				Duration.ZERO, duration));
+		AtomicStep.run("Balayer", null, () -> {
+			gesture("swipe", Touch.move("swipe", new Point(startX, startY), new Point(endX, endY),
+					Duration.ZERO, duration));
+		});
 	}
 
 	/** Balaye l'élément cible dans une direction (haut/bas/gauche/droite). */
 	public void swipe(By locator, SwipeDirection direction) {
-		gesture("swipe", Touch.swipe(getRect(locator), direction));
+		AtomicStep.run("Balayer", locator, () -> gesture("swipe", Touch.swipe(getRect(locator), direction)));
 	}
 
 	/** Fait défiler jusqu'à rendre l'élément cible visible. */
 	public void scrollTo(By locator) {
-		for (int i = 0; i <= 10; i++) {
-			if (count(locator) > 0 && isCurrentlyVisible(locator)) {
-				return;
+		AtomicStep.run("Faire défiler jusqu’à la cible", locator, () -> {
+			for (int i = 0; i <= 10; i++) {
+				if (count(locator) > 0 && isCurrentlyVisible(locator)) {
+					return;
+				}
+				if (i < 10) {
+					Dimension size = currentDriver().manage().window().getSize();
+					gesture("scrollTo", Touch.swipe(new Rectangle(new Point(0, 0), size), SwipeDirection.UP));
+				}
 			}
-			if (i < 10) {
-				Dimension size = currentDriver().manage().window().getSize();
-				gesture("scrollTo", Touch.swipe(new Rectangle(new Point(0, 0), size), SwipeDirection.UP));
-			}
-		}
-		throw new SyncException("Élément invisible après 10 balayages : " + locator);
+			throw new SyncException("Élément invisible après 10 balayages : " + locator);
+		});
 	}
 
 	/** Fait défiler le conteneur cible dans une direction. */
 	public void scroll(By container, SwipeDirection direction) {
-		swipe(container, direction);
+		AtomicStep.run("Faire défiler", container, () -> swipe(container, direction));
 	}
 
 	/** Pince (zoom arrière) sur l'élément cible. */
 	public void pinch(By locator) {
-		command("pinch", () -> device(Interactive.class).perform(Touch.scale(getRect(locator), false)));
+		AtomicStep.run("Réduire", locator,
+				() -> command("pinch", () -> device(Interactive.class).perform(Touch.scale(getRect(locator), false))));
 	}
 
 	/** Écarte (zoom avant) sur l'élément cible. */
 	public void zoom(By locator) {
-		command("zoom", () -> device(Interactive.class).perform(Touch.scale(getRect(locator), true)));
+		AtomicStep.run("Agrandir", locator,
+				() -> command("zoom", () -> device(Interactive.class).perform(Touch.scale(getRect(locator), true))));
 	}
 
 	/** Glisser-déposer d'un élément source vers un élément cible. */
 	public void dragAndDrop(By source, By target) {
-		gesture("dragAndDrop", Touch.move("drag", Touch.center(getRect(source)), Touch.center(getRect(target)),
-				Duration.ofMillis(600), Duration.ofMillis(550)));
+		AtomicStep.run("Glisser et déposer", source, () -> {
+			gesture("dragAndDrop", Touch.move("drag", Touch.center(getRect(source)), Touch.center(getRect(target)),
+					Duration.ofMillis(600), Duration.ofMillis(550)));
+		});
 	}
 
 	// ============================================================================================
@@ -186,25 +196,30 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Masque le clavier virtuel s'il est affiché. */
 	public void hideKeyboard() {
-		if (isKeyboardShown()) {
-			command("hideKeyboard", () -> device(HidesKeyboard.class).hideKeyboard());
-		}
+		AtomicStep.run("Masquer le clavier", null, () -> {
+			if (isKeyboardShown()) {
+				command("hideKeyboard", () -> device(HidesKeyboard.class).hideKeyboard());
+			}
+		});
 	}
 
 	/** Le clavier virtuel est-il actuellement affiché. */
 	public boolean isKeyboardShown() {
-		return run("isKeyboardShown", () -> device(HasOnScreenKeyboard.class).isKeyboardShown());
+		return AtomicStep.call("Vérifier la visibilité du clavier", null,
+				() -> run("isKeyboardShown", () -> device(HasOnScreenKeyboard.class).isKeyboardShown()));
 	}
 
 	/** Presse une touche matérielle/système (back, home, volume...) identifiée par {@code keyName}. */
 	public void pressKey(String keyName) {
-		command("pressKey", () -> {
-			if ("ios".equalsIgnoreCase(String.valueOf(device(HasCapabilities.class)
-					.getCapabilities().getCapability("platformName")))) {
-				device(JavascriptExecutor.class).executeScript("mobile: pressButton", Map.of("name", keyName));
-			} else {
-				device(PressesKey.class).pressKey(new KeyEvent(AndroidKey.valueOf(keyName.toUpperCase(Locale.ROOT))));
-			}
+		AtomicStep.run("Appuyer sur une touche", null, () -> {
+			command("pressKey", () -> {
+				if ("ios".equalsIgnoreCase(String.valueOf(device(HasCapabilities.class)
+						.getCapabilities().getCapability("platformName")))) {
+					device(JavascriptExecutor.class).executeScript("mobile: pressButton", Map.of("name", keyName));
+				} else {
+					device(PressesKey.class).pressKey(new KeyEvent(AndroidKey.valueOf(keyName.toUpperCase(Locale.ROOT))));
+				}
+			});
 		});
 	}
 
@@ -214,36 +229,43 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Passe l'appareil en mode portrait. */
 	public void rotatePortrait() {
-		command("portrait", () -> device(SupportsRotation.class).rotate(ScreenOrientation.PORTRAIT));
+		AtomicStep.run("Passer en mode portrait", null,
+				() -> command("portrait", () -> device(SupportsRotation.class).rotate(ScreenOrientation.PORTRAIT)));
 	}
 
 	/** Passe l'appareil en mode paysage. */
 	public void rotateLandscape() {
-		command("landscape", () -> device(SupportsRotation.class).rotate(ScreenOrientation.LANDSCAPE));
+		AtomicStep.run("Passer en mode paysage", null,
+				() -> command("landscape", () -> device(SupportsRotation.class).rotate(ScreenOrientation.LANDSCAPE)));
 	}
 
 	/** Orientation courante de l'appareil (ex. {@code "PORTRAIT"} / {@code "LANDSCAPE"}). */
 	public String getOrientation() {
-		return run("orientation", () -> device(SupportsRotation.class).getOrientation().name());
+		return AtomicStep.call("Lire l’orientation", null,
+				() -> run("orientation", () -> device(SupportsRotation.class).getOrientation().name()));
 	}
 
 	/** Bascule vers le contexte natif de l'application. */
 	public void switchToNativeContext() {
-		command("native", () -> device(SupportsContextSwitching.class).context("NATIVE_APP"));
+		AtomicStep.run("Activer le contexte natif", null,
+				() -> command("native", () -> device(SupportsContextSwitching.class).context("NATIVE_APP")));
 	}
 
 	/** Bascule vers le premier contexte WebView disponible. */
 	public void switchToWebViewContext() {
-		command("webview", () -> {
-			var contexts = device(SupportsContextSwitching.class);
-			contexts.context(contexts.getContextHandles().stream().filter(c -> c.startsWith("WEBVIEW"))
-					.findFirst().orElseThrow(() -> new SyncException("Aucune WebView disponible.")));
+		AtomicStep.run("Activer la vue web", null, () -> {
+			command("webview", () -> {
+				var contexts = device(SupportsContextSwitching.class);
+				contexts.context(contexts.getContextHandles().stream().filter(c -> c.startsWith("WEBVIEW"))
+						.findFirst().orElseThrow(() -> new SyncException("Aucune WebView disponible.")));
+			});
 		});
 	}
 
 	/** Nom du contexte courant (ex. {@code "NATIVE_APP"} / {@code "WEBVIEW_..."}). */
 	public String getCurrentContext() {
-		return run("context", () -> device(SupportsContextSwitching.class).getContext());
+		return AtomicStep.call("Lire le contexte", null,
+				() -> run("context", () -> device(SupportsContextSwitching.class).getContext()));
 	}
 
 	// ============================================================================================
@@ -252,31 +274,37 @@ public final class MobileSync extends AbstractSyncManager {
 
 	/** Met l'application au premier plan (lancement / réveil). */
 	public void launchApp() {
-		command("launchApp", () -> device(InteractsWithApps.class).activateApp(appId()));
+		AtomicStep.run("Lancer l’application", null,
+				() -> command("launchApp", () -> device(InteractsWithApps.class).activateApp(appId())));
 	}
 
 	/** Met l'application en arrière-plan pour la durée donnée. */
 	public void runAppInBackground(Duration duration) {
-		command("background", () -> device(InteractsWithApps.class).runAppInBackground(duration));
+		AtomicStep.run("Mettre en arrière-plan", null,
+				() -> command("background", () -> device(InteractsWithApps.class).runAppInBackground(duration)));
 	}
 
 	/** Redémarre le processus de l’application sans effacer ses données. */
 	public void resetApp() {
-		command("resetApp", () -> {
-			String id = appId();
-			var apps = device(InteractsWithApps.class);
-			apps.terminateApp(id);
-			apps.activateApp(id);
+		AtomicStep.run("Redémarrer l’application", null, () -> {
+			command("resetApp", () -> {
+				String id = appId();
+				var apps = device(InteractsWithApps.class);
+				apps.terminateApp(id);
+				apps.activateApp(id);
+			});
 		});
 	}
 
 	/** Envoie un fichier sur l'appareil au chemin distant donné. */
 	public void pushFile(String remotePath, byte[] data) {
-		command("pushFile", () -> device(PushesFiles.class).pushFile(remotePath, Base64.getEncoder().encode(data)));
+		AtomicStep.run("Envoyer un fichier", null,
+				() -> command("pushFile", () -> device(PushesFiles.class).pushFile(remotePath, Base64.getEncoder().encode(data))));
 	}
 
 	/** Récupère un fichier de l'appareil au chemin distant donné. */
 	public byte[] pullFile(String remotePath) {
-		return run("pullFile", () -> device(PullsFiles.class).pullFile(remotePath));
+		return AtomicStep.call("Récupérer un fichier", null,
+				() -> run("pullFile", () -> device(PullsFiles.class).pullFile(remotePath)));
 	}
 }

@@ -69,7 +69,7 @@ Trois services sont auto-découverts par la simple présence du jar `qa-socle` �
 
 `TestFailureManager` consomme les DOM captés via `consumeCapturedDoms()` dans `executionFinished` (même thread → thread-safe, validé en parallèle), et masque la `value` des `<input type="password">` avant écriture de chaque `.html` (`maskPasswordInputs`).
 
-En mode soft, chaque échec d'un `should…` survenu pendant une `@Step` est rapporté à Serenity comme une **sous-étape rouge** titrée par le message (`SoftAssertions.check`), sans faire sauter les étapes suivantes (D22-bis).
+Le projet consommateur porte les étapes fonctionnelles dans une classe de Steps distincte des pages. Pendant une `@Step`, `AtomicStep` enregistre chaque opération de façade comme sous-étape. En mode souple, `SoftAssertions.report` marque le contrôle en échec et les étapes suivantes restent exécutables (D22-bis et D23).
 
 ### Contrat de sortie (artefacts d'échec)
 
